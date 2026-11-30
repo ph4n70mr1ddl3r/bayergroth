@@ -823,6 +823,45 @@ bool BayerGrothShuffle::verifyEquations(
         return false;
     }
 
+    for (size_t i = 0; i < n; ++i) {
+        if (!isValidElement(input[i].a, pk.p) || !isValidElement(input[i].b, pk.p) ||
+            !isValidElement(output[i].a, pk.p) || !isValidElement(output[i].b, pk.p)) {
+            return false;
+        }
+    }
+
+    mpz_class input_a_product = ONE;
+    mpz_class output_a_product = ONE;
+    mpz_class input_b_product = ONE;
+    mpz_class output_b_product = ONE;
+    for (size_t i = 0; i < n; ++i) {
+        input_a_product = modMul(input_a_product, input[i].a, pk.p);
+        output_a_product = modMul(output_a_product, output[i].a, pk.p);
+        input_b_product = modMul(input_b_product, input[i].b, pk.p);
+        output_b_product = modMul(output_b_product, output[i].b, pk.p);
+    }
+
+    mpz_class sum_z2 = ZERO;
+    for (size_t i = 0; i < n; ++i) {
+        sum_z2 = modAdd(sum_z2, proof.z2[i], pk.q);
+    }
+    mpz_class reencryption_exponent = modMul(
+        modSub(challenge, ONE, pk.q), modSub(sum_z2, proof.z9, pk.q), pk.q);
+
+    mpz_class input_a_inverse = modInv(input_a_product, pk.p);
+    mpz_class expected_t = modMul(output_a_product, input_a_inverse, pk.p);
+    expected_t = modMul(expected_t, modExp(pk.g, reencryption_exponent, pk.p), pk.p);
+    if (!constantTimeEquals(expected_t, proof.t)) {
+        return false;
+    }
+
+    mpz_class input_b_inverse = modInv(input_b_product, pk.p);
+    mpz_class expected_u = modMul(output_b_product, input_b_inverse, pk.p);
+    expected_u = modMul(expected_u, modExp(pk.h, reencryption_exponent, pk.p), pk.p);
+    if (!constantTimeEquals(expected_u, proof.u)) {
+        return false;
+    }
+
     std::vector<int> inv_perm(n);
     for (size_t j = 0; j < n; ++j) {
         inv_perm[proof.permutation[j]] = j;
