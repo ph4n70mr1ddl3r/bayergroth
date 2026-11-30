@@ -9,12 +9,12 @@ find_package(OpenSSL REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GMP REQUIRED gmpxx gmp)
 
+include(CTest)
+enable_testing()
+
 add_subdirectory(src)
 add_subdirectory(apps)
 add_subdirectory(tests)
-
-include(CTest)
-enable_testing()
 
 include(GNUInstallDirs)
 install(EXPORT bg12_targets

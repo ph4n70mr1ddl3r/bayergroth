@@ -796,6 +796,18 @@ bool BayerGrothShuffle::verifyEquations(
         return false;
     }
 
+    if (proof.permutation.size() != n) {
+        return false;
+    }
+    std::vector<bool> seen(n, false);
+    for (size_t j = 0; j < n; ++j) {
+        const size_t p = proof.permutation[j];
+        if (p >= n || seen[p]) {
+            return false;
+        }
+        seen[p] = true;
+    }
+
     mpz_class sum_z1 = ZERO;
     for (size_t i = 0; i < n; ++i) {
         sum_z1 = modAdd(sum_z1, proof.z1[i], pk.q);

@@ -14,4 +14,16 @@ set_target_properties(bg12_test PROPERTIES
 
 add_test(NAME bg12_test COMMAND bg12_test)
 
-install(TARGETS bg12_test RUNTIME DESTINATION bin)
+add_executable(bg12_malformed_proof_test test_malformed_proof.cpp)
+
+target_link_libraries(bg12_malformed_proof_test
+    PRIVATE
+        bg12_core
+        OpenSSL::Crypto
+)
+
+target_include_directories(bg12_malformed_proof_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+add_test(NAME bg12_malformed_proof_test COMMAND bg12_malformed_proof_test)
+
+install(TARGETS bg12_test bg12_malformed_proof_test RUNTIME DESTINATION bin)
