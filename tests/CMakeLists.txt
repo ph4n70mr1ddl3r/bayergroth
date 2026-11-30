@@ -38,4 +38,16 @@ target_include_directories(bg12_forged_shuffle_test PRIVATE ${CMAKE_CURRENT_SOUR
 
 add_test(NAME bg12_forged_shuffle_test COMMAND bg12_forged_shuffle_test)
 
-install(TARGETS bg12_test bg12_malformed_proof_test bg12_forged_shuffle_test RUNTIME DESTINATION bin)
+add_executable(bg12_rebalanced_ciphertexts_test test_rebalanced_ciphertexts.cpp)
+
+target_link_libraries(bg12_rebalanced_ciphertexts_test
+    PRIVATE
+        bg12_core
+        OpenSSL::Crypto
+)
+
+target_include_directories(bg12_rebalanced_ciphertexts_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+add_test(NAME bg12_rebalanced_ciphertexts_test COMMAND bg12_rebalanced_ciphertexts_test)
+
+install(TARGETS bg12_test bg12_malformed_proof_test bg12_forged_shuffle_test bg12_rebalanced_ciphertexts_test RUNTIME DESTINATION bin)

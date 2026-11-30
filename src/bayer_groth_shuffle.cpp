@@ -830,6 +830,23 @@ bool BayerGrothShuffle::verifyEquations(
         }
     }
 
+    for (size_t i = 0; i < n; ++i) {
+        const size_t src = proof.permutation[i];
+        const mpz_class input_rand = modSub(proof.z2[src], proof.z5[src], pk.q);
+        const mpz_class output_rand = modSub(
+            proof.z1[i], modMul(challenge, input_rand, pk.q), pk.q);
+        const mpz_class exponent = modAdd(input_rand, output_rand, pk.q);
+
+        const mpz_class expected_a = modMul(
+            input[src].a, modExp(pk.g, exponent, pk.p), pk.p);
+        const mpz_class expected_b = modMul(
+            input[src].b, modExp(pk.h, exponent, pk.p), pk.p);
+        if (!constantTimeEquals(expected_a, output[i].a) ||
+            !constantTimeEquals(expected_b, output[i].b)) {
+            return false;
+        }
+    }
+
     mpz_class input_a_product = ONE;
     mpz_class output_a_product = ONE;
     mpz_class input_b_product = ONE;
