@@ -938,6 +938,24 @@ bool BayerGrothShuffle::verifyEquations(
         }
     }
 
+    mpz_class prod_A_all = ONE;
+    mpz_class prod_B_all = ONE;
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j < n; ++j) {
+            prod_A_all = modMul(prod_A_all, proof.A[i][j], pk.p);
+            prod_B_all = modMul(prod_B_all, proof.B[i][j], pk.p);
+        }
+    }
+
+    if (!constantTimeEquals(
+            modExp(pk.g, proof.z9, pk.p),
+            modExp(prod_A_all, challenge, pk.p)) ||
+        !constantTimeEquals(
+            modExp(pk.h, proof.z10, pk.p),
+            modExp(prod_B_all, challenge, pk.p))) {
+        return false;
+    }
+
     mpz_class expected_d = ONE;
     for (size_t i = 0; i < n; ++i) {
         expected_d = modMul(expected_d, proof.D[i][proof.permutation[i]], pk.p);
