@@ -6,9 +6,23 @@
 #include <chrono>
 #include <iomanip>
 #include <cstdio>
+#include <utility>
 #include <gmp.h>
 
 namespace CardShuffle {
+
+namespace {
+
+BayerGroth::PublicKey jointPublicKey(const BayerGroth::KeyPair& keyPair1, const BayerGroth::KeyPair& keyPair2) {
+    BayerGroth::PublicKey pk;
+    pk.p = keyPair1.pk.p;
+    pk.q = keyPair1.pk.q;
+    pk.g = keyPair1.pk.g;
+    pk.h = BayerGroth::BayerGrothShuffle::modMul(keyPair1.pk.h, keyPair2.pk.h, pk.p);
+    return pk;
+}
+
+} // namespace
 
 std::string Card::toString() const noexcept {
     static const char* const ranks[] = {"A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"};
@@ -60,8 +74,15 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string& player1Name, con
     shuffler.setRandomGenerator(player1.rng);
     player1.keyPair = shuffler.generateKeyPair();
 
-    shuffler.setRandomGenerator(player2.rng);
-    player2.keyPair = shuffler.generateKeyPair();
+    BayerGroth::KeyPair keyPair2;
+    keyPair2.pk.p = player1.keyPair.pk.p;
+    keyPair2.pk.q = player1.keyPair.pk.q;
+    keyPair2.pk.g = player1.keyPair.pk.g;
+    do {
+        keyPair2.sk = shuffler.generateRandomNumber(keyPair2.pk.q);
+    } while (keyPair2.sk <= mpz_class(1));
+    keyPair2.pk.h = shuffler.modExp(keyPair2.pk.g, keyPair2.sk, keyPair2.pk.p);
+    player2.keyPair = std::move(keyPair2);
 
     std::cout << "\n=== Player Initialization ===" << std::endl;
     std::cout << player1.name << " generated key pair" << std::endl;
@@ -102,12 +123,14 @@ void TwoPlayerCardShuffle::setupDeck() {
     deckState.shuffleHistory.clear();
     deckState.currentPlayerIndex = 0;
 
+    const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
+
     std::cout << "\n=== Setting Up Deck ===" << std::endl;
-    std::cout << "Encrypting " << DECK_SIZE << " cards with " << player1.name << "'s public key..." << std::endl;
+    std::cout << "Encrypting " << DECK_SIZE << " cards with the joint public key..." << std::endl;
 
     for (int i = 0; i < DECK_SIZE; ++i) {
         Card card = Card::fromInt(i);
-        BayerGroth::Ciphertext ct = encryptCard(player1.keyPair.pk, card, player1.rng);
+        BayerGroth::Ciphertext ct = encryptCard(joint, card, player1.rng);
         deckState.encryptedCards.push_back(ct);
     }
 
@@ -130,7 +153,7 @@ void TwoPlayerCardShuffle::player1Shuffle() {
     std::vector<BayerGroth::Ciphertext> inputCards = deckState.encryptedCards;
     BayerGroth::ShuffleProof proof;
     deckState.encryptedCards = shuffler.shuffle(
-        player1.keyPair.pk,
+        jointPublicKey(player1.keyPair, player2.keyPair),
         inputCards,
         reencryptionRand,
         permutation,
@@ -162,6 +185,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
     }
 
     shuffler.setRandomGenerator(player2.rng);
+    const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
 
     std::vector<BayerGroth::Ciphertext> inputBeforeShuffle;
     if (deckState.shuffleHistory.size() == 1) {
@@ -170,25 +194,25 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
         inputBeforeShuffle = deckState.shuffleHistory[deckState.shuffleHistory.size() - 2].outputCards;
     }
 
-    if (!shuffler.verify(player1.keyPair.pk, inputBeforeShuffle, deckState.encryptedCards, deckState.shuffleHistory.back().proof)) {
+    if (!shuffler.verify(joint, inputBeforeShuffle, deckState.encryptedCards, deckState.shuffleHistory.back().proof)) {
         std::cout << "ERROR: Verification failed!" << std::endl;
         return false;
     }
     std::cout << "Verification successful!" << std::endl;
 
-    std::cout << "\nRe-encrypting cards with " << player2.name << "'s public key..." << std::endl;
+    std::cout << "\nRe-encrypting cards with the joint public key..." << std::endl;
 
     std::vector<BayerGroth::Ciphertext> reencryptedCards = deckState.encryptedCards;
     std::vector<mpz_class> reencryptionRand(deckState.encryptedCards.size());
     for (size_t i = 0; i < deckState.encryptedCards.size(); ++i) {
-        mpz_class r = shuffler.generateRandomNumber(player2.keyPair.pk.q);
+        mpz_class r = shuffler.generateRandomNumber(joint.q);
         reencryptionRand[i] = r;
 
-        mpz_class g_r = shuffler.modExp(player2.keyPair.pk.g, r, player2.keyPair.pk.p);
-        mpz_class h_r = shuffler.modExp(player2.keyPair.pk.h, r, player2.keyPair.pk.p);
+        mpz_class g_r = shuffler.modExp(joint.g, r, joint.p);
+        mpz_class h_r = shuffler.modExp(joint.h, r, joint.p);
 
-        reencryptedCards[i].a = shuffler.modMul(reencryptedCards[i].a, g_r, player2.keyPair.pk.p);
-        reencryptedCards[i].b = shuffler.modMul(reencryptedCards[i].b, h_r, player2.keyPair.pk.p);
+        reencryptedCards[i].a = shuffler.modMul(reencryptedCards[i].a, g_r, joint.p);
+        reencryptedCards[i].b = shuffler.modMul(reencryptedCards[i].b, h_r, joint.p);
     }
 
     std::cout << "Shuffling deck..." << std::endl;
@@ -202,7 +226,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
 
     BayerGroth::ShuffleProof proof;
     std::vector<BayerGroth::Ciphertext> outputCards = shuffler.shuffle(
-        player2.keyPair.pk,
+        joint,
         reencryptedCards,
         shuffleRand,
         permutation,
@@ -236,11 +260,12 @@ bool TwoPlayerCardShuffle::player1Verify() {
     }
 
     shuffler.setRandomGenerator(player2.rng);
+    const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
 
     std::vector<BayerGroth::Ciphertext> inputBeforeShuffle = deckState.shuffleHistory[deckState.shuffleHistory.size() - 1].inputCards;
 
     std::cout << "Verifying " << player2.name << "'s shuffle..." << std::endl;
-    if (!shuffler.verify(player2.keyPair.pk, inputBeforeShuffle, deckState.encryptedCards, deckState.shuffleHistory.back().proof)) {
+    if (!shuffler.verify(joint, inputBeforeShuffle, deckState.encryptedCards, deckState.shuffleHistory.back().proof)) {
         std::cout << "ERROR: Verification failed!" << std::endl;
         return false;
     }
@@ -261,21 +286,22 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card& card) {
     std::cout << "\n=== Cooperative Reveal: Position " << position << " ===" << std::endl;
 
     const BayerGroth::Ciphertext& ct = deckState.encryptedCards[position];
+    const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
 
     std::cout << player1.name << " providing decryption share (a^sk1)..." << std::endl;
     mpz_class share1;
-    mpz_powm(share1.get_mpz_t(), ct.a.get_mpz_t(), player1.keyPair.sk.get_mpz_t(), player1.keyPair.pk.p.get_mpz_t());
+    mpz_powm(share1.get_mpz_t(), ct.a.get_mpz_t(), player1.keyPair.sk.get_mpz_t(), joint.p.get_mpz_t());
 
     std::cout << player2.name << " providing decryption share (a^sk2)..." << std::endl;
     mpz_class share2;
-    mpz_powm(share2.get_mpz_t(), ct.a.get_mpz_t(), player2.keyPair.sk.get_mpz_t(), player2.keyPair.pk.p.get_mpz_t());
+    mpz_powm(share2.get_mpz_t(), ct.a.get_mpz_t(), player2.keyPair.sk.get_mpz_t(), joint.p.get_mpz_t());
 
-    mpz_class combined_share = shuffler.modMul(share1, share2, player1.keyPair.pk.p);
+    mpz_class combined_share = shuffler.modMul(share1, share2, joint.p);
 
-    mpz_class g_check = shuffler.modExp(player1.keyPair.pk.g, player1.keyPair.sk, player1.keyPair.pk.p);
+    mpz_class g_check = shuffler.modExp(joint.g, player1.keyPair.sk, joint.p);
     bool p1_correct = shuffler.constantTimeEquals(g_check, player1.keyPair.pk.h);
 
-    mpz_class g_check2 = shuffler.modExp(player2.keyPair.pk.g, player2.keyPair.sk, player2.keyPair.pk.p);
+    mpz_class g_check2 = shuffler.modExp(joint.g, player2.keyPair.sk, joint.p);
     bool p2_correct = shuffler.constantTimeEquals(g_check2, player2.keyPair.pk.h);
 
     if (!p1_correct) {
@@ -291,21 +317,10 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card& card) {
         return false;
     }
 
-    std::cout << "Verifying share correctness..." << std::endl;
-    mpz_class check1 = shuffler.modExp(share1, player2.keyPair.sk, player1.keyPair.pk.p);
-    mpz_class check2 = shuffler.modExp(ct.a, player1.keyPair.sk * player2.keyPair.sk, player1.keyPair.pk.p);
-    if (!shuffler.constantTimeEquals(check1, check2)) {
-        std::cout << "ERROR: Share verification failed - shares do not match!" << std::endl;
-        secureClear<mpz_class>(share1);
-        secureClear<mpz_class>(share2);
-        return false;
-    }
-    std::cout << "Share verification successful!" << std::endl;
-
     std::cout << "Combining shares to reveal card..." << std::endl;
 
     mpz_class m_inv;
-    if (mpz_invert(m_inv.get_mpz_t(), combined_share.get_mpz_t(), player1.keyPair.pk.p.get_mpz_t()) == 0) {
+    if (mpz_invert(m_inv.get_mpz_t(), combined_share.get_mpz_t(), joint.p.get_mpz_t()) == 0) {
         std::cout << "ERROR: Failed to compute modular inverse!" << std::endl;
         secureClear<mpz_class>(share1);
         secureClear<mpz_class>(share2);
@@ -313,17 +328,18 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card& card) {
         return false;
     }
 
-    mpz_class plaintext = ct.b * m_inv % player1.keyPair.pk.p;
-    int value = static_cast<int>(plaintext.get_si()) - 1;
-    secureClear<mpz_class>(plaintext);
-
-    if (value < 0 || value > 51) {
-        std::cout << "Error: Invalid card value (" << value << ")!" << std::endl;
+    mpz_class plaintext = ct.b * m_inv % joint.p;
+    if (plaintext < mpz_class(1) || plaintext > mpz_class(DECK_SIZE)) {
+        std::cout << "ERROR: Decrypted value out of valid card range!" << std::endl;
+        secureClear<mpz_class>(plaintext);
         secureClear<mpz_class>(share1);
         secureClear<mpz_class>(share2);
         secureClear<mpz_class>(combined_share);
         return false;
     }
+
+    const int value = static_cast<int>(plaintext.get_si()) - 1;
+    secureClear<mpz_class>(plaintext);
 
     card = Card::fromInt(value);
     std::cout << "Revealed card: " << card.toString() << std::endl;
@@ -375,9 +391,10 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair& key
 
     bool p_match = shuffler.constantTimeEquals(pk1.p, pk2.p);
     bool q_match = shuffler.constantTimeEquals(pk1.q, pk2.q);
+    bool g_match = shuffler.constantTimeEquals(pk1.g, pk2.g);
 
-    bool g1_in_range = shuffler.constantTimeEquals(pk1.g, pk1.g) && pk1.g > mpz_class(1) && pk1.g < pk1.p;
-    bool g2_in_range = shuffler.constantTimeEquals(pk2.g, pk2.g) && pk2.g > mpz_class(1) && pk2.g < pk2.p;
+    bool g1_in_range = pk1.g > mpz_class(1) && pk1.g < pk1.p;
+    bool g2_in_range = pk2.g > mpz_class(1) && pk2.g < pk2.p;
 
     mpz_class g1_q, g2_q;
     mpz_powm(g1_q.get_mpz_t(), pk1.g.get_mpz_t(), pk1.q.get_mpz_t(), pk1.p.get_mpz_t());
@@ -395,7 +412,7 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair& key
     secureClear<mpz_class>(h1_g1);
     secureClear<mpz_class>(h2_g2);
 
-    bool compatible = p_match && q_match && g1_order && g2_order &&
+    bool compatible = p_match && q_match && g_match && g1_order && g2_order &&
                       g1_in_range && g2_in_range &&
                       h1_matches && h2_matches;
 
@@ -404,6 +421,9 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair& key
     }
     if (!q_match) {
         std::cout << "ERROR: Players have different subgroup order q" << std::endl;
+    }
+    if (!g_match) {
+        std::cout << "ERROR: Players have different generator g" << std::endl;
     }
     if (!g1_order || !g2_order) {
         std::cout << "ERROR: Generator g does not have order q" << std::endl;

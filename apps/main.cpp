@@ -44,19 +44,31 @@ int main() {
     KeyPair aliceKey = shuffle.generateKeyPair();
     std::cout << "Alice generated key pair" << std::endl;
 
-    shuffle.setRandomGenerator(rng2);
-    KeyPair bobKey = shuffle.generateKeyPair();
+    KeyPair bobKey;
+    bobKey.pk.p = aliceKey.pk.p;
+    bobKey.pk.q = aliceKey.pk.q;
+    bobKey.pk.g = aliceKey.pk.g;
+    do {
+        bobKey.sk = shuffle.generateRandomNumber(bobKey.pk.q);
+    } while (bobKey.sk <= mpz_class(1));
+    bobKey.pk.h = shuffle.modExp(bobKey.pk.g, bobKey.sk, bobKey.pk.p);
     std::cout << "Bob generated key pair" << std::endl;
+
+    PublicKey joint;
+    joint.p = aliceKey.pk.p;
+    joint.q = aliceKey.pk.q;
+    joint.g = aliceKey.pk.g;
+    joint.h = shuffle.modMul(aliceKey.pk.h, bobKey.pk.h, joint.p);
 
     std::vector<Ciphertext> deck;
 
     std::cout << "\n=== Setting Up Deck ===" << std::endl;
-    std::cout << "Encrypting 52 cards with Alice's public key..." << std::endl;
+    std::cout << "Encrypting 52 cards with the joint public key..." << std::endl;
 
     auto encryptStart = std::chrono::high_resolution_clock::now();
     shuffle.setRandomGenerator(rng1);
     for (int i = 0; i < 52; ++i) {
-        Ciphertext ct = shuffle.encrypt(aliceKey.pk, mpz_class(i + 1));
+        Ciphertext ct = shuffle.encrypt(joint, mpz_class(i + 1));
         deck.push_back(ct);
     }
     auto encryptEnd = std::chrono::high_resolution_clock::now();
@@ -83,7 +95,7 @@ int main() {
     std::vector<Ciphertext> aliceInputDeck = deck;
     auto shuffle1Start = std::chrono::high_resolution_clock::now();
     ShuffleProof proof1;
-    std::vector<Ciphertext> aliceOutputDeck = shuffle.shuffle(aliceKey.pk, aliceInputDeck, rand1, perm1, proof1);
+    std::vector<Ciphertext> aliceOutputDeck = shuffle.shuffle(joint, aliceInputDeck, rand1, perm1, proof1);
     auto shuffle1End = std::chrono::high_resolution_clock::now();
     auto shuffle1Duration = std::chrono::duration_cast<std::chrono::microseconds>(shuffle1End - shuffle1Start);
 
@@ -93,19 +105,19 @@ int main() {
 
     std::cout << "\n=== Bob's Turn ===" << std::endl;
 
-    std::cout << "Re-encrypting cards with Bob's public key..." << std::endl;
+    std::cout << "Re-encrypting cards with the joint public key..." << std::endl;
 
     auto reencryptStart = std::chrono::high_resolution_clock::now();
     shuffle.setRandomGenerator(rng2);
     std::vector<Ciphertext> bobInputDeck = deck;
     std::vector<mpz_class> reencryptionRand(deck.size());
     for (size_t i = 0; i < deck.size(); ++i) {
-        mpz_class r = shuffle.generateRandomNumber(bobKey.pk.q);
+        mpz_class r = shuffle.generateRandomNumber(joint.q);
         reencryptionRand[i] = r;
-        mpz_class g_r = shuffle.modExp(bobKey.pk.g, r, bobKey.pk.p);
-        mpz_class h_r = shuffle.modExp(bobKey.pk.h, r, bobKey.pk.p);
-        bobInputDeck[i].a = shuffle.modMul(bobInputDeck[i].a, g_r, bobKey.pk.p);
-        bobInputDeck[i].b = shuffle.modMul(bobInputDeck[i].b, h_r, bobKey.pk.p);
+        mpz_class g_r = shuffle.modExp(joint.g, r, joint.p);
+        mpz_class h_r = shuffle.modExp(joint.h, r, joint.p);
+        bobInputDeck[i].a = shuffle.modMul(bobInputDeck[i].a, g_r, joint.p);
+        bobInputDeck[i].b = shuffle.modMul(bobInputDeck[i].b, h_r, joint.p);
     }
     auto reencryptEnd = std::chrono::high_resolution_clock::now();
     auto reencryptDuration = std::chrono::duration_cast<std::chrono::microseconds>(reencryptEnd - reencryptStart);
@@ -115,12 +127,12 @@ int main() {
 
     std::vector<mpz_class> rand2(n);
     for (size_t i = 0; i < n; ++i) {
-        rand2[i] = shuffle.generateRandomNumber(bobKey.pk.q);
+        rand2[i] = shuffle.generateRandomNumber(joint.q);
     }
 
     auto shuffle2Start = std::chrono::high_resolution_clock::now();
     ShuffleProof proof2;
-    std::vector<Ciphertext> bobOutputDeck = shuffle.shuffle(bobKey.pk, bobInputDeck, rand2, perm2, proof2);
+    std::vector<Ciphertext> bobOutputDeck = shuffle.shuffle(joint, bobInputDeck, rand2, perm2, proof2);
     auto shuffle2End = std::chrono::high_resolution_clock::now();
     auto shuffle2Duration = std::chrono::duration_cast<std::chrono::microseconds>(shuffle2End - shuffle2Start);
 
@@ -129,10 +141,10 @@ int main() {
     std::cout << "Bob shuffled the deck" << std::endl;
 
     std::cout << "\n=== Verifying Shuffle Proofs ===" << std::endl;
-    bool proof1Valid = shuffle.verify(aliceKey.pk, aliceInputDeck, aliceOutputDeck, proof1);
+    bool proof1Valid = shuffle.verify(joint, aliceInputDeck, aliceOutputDeck, proof1);
     std::cout << "Alice's shuffle proof: " << (proof1Valid ? "VALID" : "INVALID") << std::endl;
 
-    bool proof2Valid = shuffle.verify(bobKey.pk, bobInputDeck, bobOutputDeck, proof2);
+    bool proof2Valid = shuffle.verify(joint, bobInputDeck, bobOutputDeck, proof2);
     std::cout << "Bob's shuffle proof: " << (proof2Valid ? "VALID" : "INVALID") << std::endl;
 
     if (!proof1Valid || !proof2Valid) {
@@ -155,25 +167,25 @@ int main() {
 
     std::cout << "Alice providing decryption share (a^sk1)..." << std::endl;
     auto reveal1Start = std::chrono::high_resolution_clock::now();
-    mpz_class share1 = shuffle.modExp(ct.a, aliceKey.sk, aliceKey.pk.p);
+    mpz_class share1 = shuffle.modExp(ct.a, aliceKey.sk, joint.p);
     auto reveal1End = std::chrono::high_resolution_clock::now();
     auto reveal1Duration = std::chrono::duration_cast<std::chrono::microseconds>(reveal1End - reveal1Start);
 
     shuffle.setRandomGenerator(rng2);
     std::cout << "Bob providing decryption share (a^sk2)..." << std::endl;
     auto reveal2Start = std::chrono::high_resolution_clock::now();
-    mpz_class share2 = shuffle.modExp(ct.a, bobKey.sk, bobKey.pk.p);
+    mpz_class share2 = shuffle.modExp(ct.a, bobKey.sk, joint.p);
     auto reveal2End = std::chrono::high_resolution_clock::now();
     auto reveal2Duration = std::chrono::duration_cast<std::chrono::microseconds>(reveal2End - reveal2Start);
 
     shuffle.setRandomGenerator(rng1);
     std::cout << "Combining shares to reveal card..." << std::endl;
     auto combineStart = std::chrono::high_resolution_clock::now();
-    mpz_class combined = shuffle.modMul(share1, share2, aliceKey.pk.p);
+    mpz_class combined = shuffle.modMul(share1, share2, joint.p);
 
     std::cout << "Computing modular inverse..." << std::endl;
     mpz_class inv;
-    if (mpz_invert(inv.get_mpz_t(), combined.get_mpz_t(), aliceKey.pk.p.get_mpz_t()) == 0) {
+    if (mpz_invert(inv.get_mpz_t(), combined.get_mpz_t(), joint.p.get_mpz_t()) == 0) {
         std::cerr << "Error: Failed to compute modular inverse" << std::endl;
         return 1;
     }
@@ -181,12 +193,17 @@ int main() {
     std::cout << "Computing plaintext..." << std::endl;
     mpz_class plaintext;
     mpz_mul(plaintext.get_mpz_t(), ct.b.get_mpz_t(), inv.get_mpz_t());
-    mpz_mod(plaintext.get_mpz_t(), plaintext.get_mpz_t(), aliceKey.pk.p.get_mpz_t());
+    mpz_mod(plaintext.get_mpz_t(), plaintext.get_mpz_t(), joint.p.get_mpz_t());
     auto combineEnd = std::chrono::high_resolution_clock::now();
     auto combineDuration = std::chrono::duration_cast<std::chrono::microseconds>(combineEnd - combineStart);
 
-    std::string cardValue = plaintext.get_str();
-    std::cout << "Revealed card value: " << cardValue << std::endl;
+    if (plaintext < mpz_class(1) || plaintext > mpz_class(52)) {
+        std::cerr << "Error: Revealed value is not a valid card: " << plaintext.get_str() << std::endl;
+        return 1;
+    }
+
+    std::cout << "Revealed card: " << formatCard(static_cast<int>(plaintext.get_si()) - 1)
+              << " (" << plaintext.get_str() << ")" << std::endl;
 
     auto totalEnd = std::chrono::high_resolution_clock::now();
     auto totalDuration = std::chrono::duration_cast<std::chrono::milliseconds>(totalEnd - totalStart);

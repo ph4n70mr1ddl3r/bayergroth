@@ -62,4 +62,16 @@ target_include_directories(bg12_proof_binding_test PRIVATE ${CMAKE_CURRENT_SOURC
 
 add_test(NAME bg12_proof_binding_test COMMAND bg12_proof_binding_test)
 
-install(TARGETS bg12_test bg12_malformed_proof_test bg12_forged_shuffle_test bg12_rebalanced_ciphertexts_test bg12_proof_binding_test RUNTIME DESTINATION bin)
+add_executable(bg12_two_player_protocol_test test_two_player_protocol.cpp)
+
+target_link_libraries(bg12_two_player_protocol_test
+    PRIVATE
+        bg12_core
+        OpenSSL::Crypto
+)
+
+target_include_directories(bg12_two_player_protocol_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+add_test(NAME bg12_two_player_protocol_test COMMAND bg12_two_player_protocol_test)
+
+install(TARGETS bg12_test bg12_malformed_proof_test bg12_forged_shuffle_test bg12_rebalanced_ciphertexts_test bg12_proof_binding_test bg12_two_player_protocol_test RUNTIME DESTINATION bin)
