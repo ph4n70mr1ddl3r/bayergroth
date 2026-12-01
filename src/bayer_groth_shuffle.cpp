@@ -214,17 +214,17 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
     if (byte_count < 32) byte_count = 32;
 
     mpz_class limit_minus_one = limit - ONE;
-    mpz_class max_valid = 0;
+
+    // Compute 256^byte_count = the size of the random range [0, 256^byte_count)
+    mpz_class range_pow = 1;
     for (size_t i = 0; i < byte_count; ++i) {
-        max_valid = max_valid * 256;
-        if (max_valid >= limit) {
-            max_valid = limit - 1;
-            break;
-        }
+        range_pow *= 256;
     }
-    if (max_valid == 0) {
-        max_valid = limit_minus_one;
-    }
+
+    // max_valid is the largest value < 256^byte_count such that (max_valid + 1)
+    // is a multiple of limit. This ensures result_mpz % limit is uniformly
+    // distributed when result_mpz <= max_valid (rejection sampling).
+    mpz_class max_valid = (range_pow / limit) * limit - 1;
 
     mpz_class max_valid_plus_one = max_valid + ONE;
 
