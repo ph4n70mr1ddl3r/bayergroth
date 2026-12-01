@@ -225,10 +225,9 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
     // is a multiple of limit. This ensures result_mpz % limit is uniformly
     // distributed when result_mpz <= max_valid (rejection sampling).
     mpz_class max_valid = (range_pow / limit) * limit - 1;
-
     mpz_class max_valid_plus_one = max_valid + ONE;
 
-    for (size_t retry = 0; retry < MAX_RANDOM_RETRY; ++retry) {
+    while (true) {
         std::vector<unsigned char> random_bytes = getRandomBytesFromDevice(byte_count);
 
         mpz_class result_mpz = ZERO;
@@ -242,14 +241,6 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
         }
         secureClearBytes(random_bytes.data(), byte_count);
     }
-
-    std::vector<unsigned char> random_bytes = getRandomBytesFromDevice(byte_count);
-    mpz_class result_mpz = ZERO;
-    for (size_t i = 0; i < byte_count; ++i) {
-        result_mpz = result_mpz * 256 + random_bytes[i];
-    }
-    secureClearBytes(random_bytes.data(), byte_count);
-    return result_mpz % limit;
 }
 
 mpz_class BayerGrothShuffle::generateRandomNumber(const mpz_class& limit) noexcept {
