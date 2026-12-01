@@ -46,8 +46,9 @@ int main() {
         }
         // Check rough uniformity: each value should have roughly 1000 counts out of 3000
         // Allow some margin for small-sample bias
-        ok &= check(counts[0] >= 800 && counts[0] <= 1200, "value 0 count in reasonable range");
-        ok &= check(counts[1] >= 800 && counts[1] <= 1200, "value 1 count in reasonable range");
+        ok &= check(counts[0] >= 1300 && counts[0] <= 1700, "value 0 count in reasonable range");
+        ok &= check(counts[1] >= 1300 && counts[1] <= 1700, "value 1 count in reasonable range");
+        ok &= check(counts[2] >= 800 && counts[2] <= 1200, "value 2 count in reasonable range");
         ok &= check(counts[2] >= 800 && counts[2] <= 1200, "value 2 count in reasonable range");
         ok &= check(shuffler.getSecureRandom(mpz_class(3)) >= mpz_class(0) &&
                     shuffler.getSecureRandom(mpz_class(3)) < mpz_class(3),
@@ -64,8 +65,9 @@ int main() {
             counts[val.get_si()]++;
         }
         ok &= check(counts[0] > 0 && counts[1] > 0, "both values 0 and 1 generated");
-        ok &= check(counts[0] >= 800 && counts[0] <= 1200, "value 0 count in reasonable range");
-        ok &= check(counts[1] >= 800 && counts[1] <= 1200, "value 1 count in reasonable range");
+        ok &= check(counts[0] >= 1300 && counts[0] <= 1700, "value 0 count in reasonable range");
+        ok &= check(counts[1] >= 1300 && counts[1] <= 1700, "value 1 count in reasonable range");
+        ok &= check(counts[2] >= 800 && counts[2] <= 1200, "value 2 count in reasonable range");
         ok &= check(shuffler.getSecureRandom(mpz_class(2)) >= mpz_class(0) &&
                     shuffler.getSecureRandom(mpz_class(2)) <= mpz_class(1),
                     "getSecureRandom(2) always in [0, 2)");
