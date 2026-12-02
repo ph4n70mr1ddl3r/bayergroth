@@ -618,7 +618,7 @@ void BayerGrothShuffle::computeResponses(
         mpz_class term_col = modMul(col_sum[i], challenge, pk.q);
 
         proof.z5[i] = term_row;
-        proof.z6[i] = term_row;
+        proof.z6[i] = term_col;
         proof.z7[i] = term_col;
         proof.z8[i] = term_col;
     }
@@ -890,11 +890,14 @@ bool BayerGrothShuffle::verifyEquations(
     for (size_t i = 0; i < n; ++i) {
         mpz_class prod_A_row_c = ONE;
         mpz_class prod_B_row_c = ONE;
+        mpz_class prod_B_col_c = ONE;
         for (size_t j = 0; j < n; ++j) {
             mpz_class A_ij_c = modExp(proof.A[i][j], challenge, pk.p);
             mpz_class B_ij_c = modExp(proof.B[i][j], challenge, pk.p);
+            mpz_class B_ji_c = modExp(proof.B[j][i], challenge, pk.p);
             prod_A_row_c = modMul(prod_A_row_c, A_ij_c, pk.p);
             prod_B_row_c = modMul(prod_B_row_c, B_ij_c, pk.p);
+            prod_B_col_c = modMul(prod_B_col_c, B_ji_c, pk.p);
         }
 
         mpz_class g_z5 = modExp(pk.g, proof.z5[i], pk.p);
@@ -903,19 +906,19 @@ bool BayerGrothShuffle::verifyEquations(
         }
 
         mpz_class h_z6 = modExp(pk.h, proof.z6[i], pk.p);
-        if (!constantTimeEquals(h_z6, prod_B_row_c)) {
+        if (!constantTimeEquals(h_z6, prod_B_col_c)) {
             return false;
         }
     }
 
     for (size_t i = 0; i < n; ++i) {
         mpz_class prod_A_col_c = ONE;
-        mpz_class prod_B_col_c = ONE;
+        mpz_class prod_B_col_c_internal = ONE;
         for (size_t j = 0; j < n; ++j) {
             mpz_class A_ji_c = modExp(proof.A[j][i], challenge, pk.p);
             mpz_class B_ji_c = modExp(proof.B[j][i], challenge, pk.p);
             prod_A_col_c = modMul(prod_A_col_c, A_ji_c, pk.p);
-            prod_B_col_c = modMul(prod_B_col_c, B_ji_c, pk.p);
+            prod_B_col_c_internal = modMul(prod_B_col_c_internal, B_ji_c, pk.p);
         }
 
         mpz_class g_z7 = modExp(pk.g, proof.z7[i], pk.p);
@@ -924,7 +927,7 @@ bool BayerGrothShuffle::verifyEquations(
         }
 
         mpz_class h_z8 = modExp(pk.h, proof.z8[i], pk.p);
-        if (!constantTimeEquals(h_z8, prod_B_col_c)) {
+        if (!constantTimeEquals(h_z8, prod_B_col_c_internal)) {
             return false;
         }
     }
