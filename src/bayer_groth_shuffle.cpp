@@ -133,12 +133,12 @@ void BayerGrothShuffle::setRandomGenerator(std::mt19937_64 rng_) noexcept {
 }
 
 void BayerGrothShuffle::hashMpzToDigest(EVP_MD_CTX* ctx, const mpz_class& value) noexcept {
-    size_t size = (mpz_sizeinbase(value.get_mpz_t(), 2) + 7) / 8;
-    if (size == 0) {
+    if (value == ZERO) {
         unsigned char zero_byte = 0;
         EVP_DigestUpdate(ctx, &zero_byte, 1);
         return;
     }
+    size_t size = (mpz_sizeinbase(value.get_mpz_t(), 2) + 7) / 8;
     std::vector<unsigned char> bytes(size);
     size_t exported = 0;
     mpz_export(bytes.data(), &exported, 1, 1, 0, 0, value.get_mpz_t());
@@ -240,7 +240,7 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
     }
 }
 
-mpz_class BayerGrothShuffle::generateRandomNumber(const mpz_class& limit) noexcept {
+mpz_class BayerGrothShuffle::generateRandomNumber(const mpz_class& limit) noexcept(false) {
     return getSecureRandom(limit);
 }
 
@@ -784,19 +784,20 @@ bool BayerGrothShuffle::verifyEquations(
     }
 
     for (size_t i = 0; i < n; ++i) {
-        if (!isValidElement(proof.z1[i], pk.q) ||
-            !isValidElement(proof.z2[i], pk.q) ||
-            !isValidElement(proof.z3[i], pk.q) ||
-            !isValidElement(proof.z4[i], pk.q) ||
-            !isValidElement(proof.z5[i], pk.q) ||
-            !isValidElement(proof.z6[i], pk.q) ||
-            !isValidElement(proof.z7[i], pk.q) ||
-            !isValidElement(proof.z8[i], pk.q)) {
+        if (proof.z1[i] < ZERO || proof.z1[i] >= pk.q ||
+            proof.z2[i] < ZERO || proof.z2[i] >= pk.q ||
+            proof.z3[i] < ZERO || proof.z3[i] >= pk.q ||
+            proof.z4[i] < ZERO || proof.z4[i] >= pk.q ||
+            proof.z5[i] < ZERO || proof.z5[i] >= pk.q ||
+            proof.z6[i] < ZERO || proof.z6[i] >= pk.q ||
+            proof.z7[i] < ZERO || proof.z7[i] >= pk.q ||
+            proof.z8[i] < ZERO || proof.z8[i] >= pk.q) {
             return false;
         }
     }
 
-    if (!isValidElement(proof.z9, pk.q) || !isValidElement(proof.z10, pk.q) ||
+    if (proof.z9 < ZERO || proof.z9 >= pk.q ||
+        proof.z10 < ZERO || proof.z10 >= pk.q ||
         !isValidElement(proof.t, pk.p) || !isValidElement(proof.u, pk.p) ||
         !isValidElement(proof.d, pk.p)) {
         return false;

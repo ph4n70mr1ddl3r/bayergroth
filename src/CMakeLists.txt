@@ -16,7 +16,7 @@ target_include_directories(bg12_core
 target_link_libraries(bg12_core
     PUBLIC
         OpenSSL::Crypto
-        ${GMP_LIBRARIES}
+        PkgConfig::GMP
 )
 
 set_target_properties(bg12_core PROPERTIES

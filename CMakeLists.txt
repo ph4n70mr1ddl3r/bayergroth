@@ -7,7 +7,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(OpenSSL REQUIRED)
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(GMP REQUIRED gmpxx gmp)
+pkg_check_modules(GMP REQUIRED IMPORTED_TARGET gmpxx gmp)
 
 include(CTest)
 enable_testing()

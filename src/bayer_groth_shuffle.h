@@ -96,7 +96,7 @@ public:
     [[nodiscard]] static mpz_class modDiv(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept(false);
 
     [[nodiscard]] static mpz_class getSecureRandom(const mpz_class& limit) noexcept(false);
-    [[nodiscard]] mpz_class generateRandomNumber(const mpz_class& limit) noexcept;
+    [[nodiscard]] mpz_class generateRandomNumber(const mpz_class& limit) noexcept(false);
     [[nodiscard]] static std::vector<size_t> generatePermutation(size_t n, std::mt19937_64& rng) noexcept;
 
     [[nodiscard]] static bool constantTimeEquals(const mpz_class& a, const mpz_class& b) noexcept;
