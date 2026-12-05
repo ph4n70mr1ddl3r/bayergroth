@@ -157,9 +157,10 @@ bool BayerGrothShuffle::isSafePrime(const mpz_class& p, const mpz_class& q) noex
         secureClearMpz(two_q_plus_one);
         return false;
     }
-    bool result = mpz_probab_prime_p(q.get_mpz_t(), PRIME_ITERATIONS) != 0;
+    bool q_prime = mpz_probab_prime_p(q.get_mpz_t(), PRIME_ITERATIONS) != 0;
+    bool p_prime = mpz_probab_prime_p(p.get_mpz_t(), PRIME_ITERATIONS) != 0;
     secureClearMpz(two_q_plus_one);
-    return result;
+    return q_prime && p_prime;
 }
 
 bool BayerGrothShuffle::isValidPublicKey(const PublicKey& pk) noexcept {
@@ -213,13 +214,9 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
     size_t byte_count = (limit_bits + 7) / 8;
     if (byte_count < 32) byte_count = 32;
 
-    mpz_class limit_minus_one = limit - ONE;
-
     // Compute 256^byte_count = the size of the random range [0, 256^byte_count)
-    mpz_class range_pow = 1;
-    for (size_t i = 0; i < byte_count; ++i) {
-        range_pow *= 256;
-    }
+    mpz_class range_pow;
+    mpz_ui_pow_ui(range_pow.get_mpz_t(), 256, byte_count);
 
     // max_valid is the largest value < 256^byte_count such that (max_valid + 1)
     // is a multiple of limit. This ensures result_mpz % limit is uniformly
@@ -248,7 +245,11 @@ mpz_class BayerGrothShuffle::generateRandomNumber(const mpz_class& limit) noexce
 }
 
 mpz_class BayerGrothShuffle::getRandomExponent() {
-    return getSecureRandom(currentPk.q);
+    mpz_class r = getSecureRandom(currentPk.q);
+    if (r == ZERO) {
+        r = ONE;
+    }
+    return r;
 }
 
 std::vector<size_t> BayerGrothShuffle::generatePermutation(size_t n, std::mt19937_64& rng) noexcept {
@@ -326,7 +327,7 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
         mpz_powm(g_power.get_mpz_t(), g_candidate.get_mpz_t(),
                  keyPair.pk.q.get_mpz_t(), keyPair.pk.p.get_mpz_t());
 
-        if (g_power == ONE) {
+        if (g_power == ONE && g_candidate > ONE) {
             found_generator = true;
             break;
         }
@@ -351,6 +352,9 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
 
     mpz_urandomb(keyPair.sk.get_mpz_t(), randState.state, q_bits);
     keyPair.sk = modAdd(keyPair.sk, TWO, keyPair.pk.q);
+    if (keyPair.sk <= ONE) {
+        keyPair.sk = TWO;
+    }
 
     mpz_powm(keyPair.pk.h.get_mpz_t(), keyPair.pk.g.get_mpz_t(),
              keyPair.sk.get_mpz_t(), keyPair.pk.p.get_mpz_t());
@@ -373,6 +377,9 @@ Ciphertext BayerGrothShuffle::encrypt(const PublicKey& pk, const mpz_class& mess
     }
 
     mpz_class r = getSecureRandom(pk.q);
+    if (r == ZERO) {
+        r = ONE;
+    }
 
     Ciphertext ct;
     mpz_powm(ct.a.get_mpz_t(), pk.g.get_mpz_t(), r.get_mpz_t(), pk.p.get_mpz_t());
@@ -431,7 +438,9 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class& a, const mpz_class& 
     }
 
     size_t len_diff = a_exported ^ b_exported;
-    result |= static_cast<unsigned char>(len_diff);
+    for (size_t i = 0; i < sizeof(size_t); ++i) {
+        result |= static_cast<unsigned char>((len_diff >> (i * 8)) & 0xFF);
+    }
 
     OPENSSL_cleanse(a_padded.data(), max_bytes);
     OPENSSL_cleanse(b_padded.data(), max_bytes);
@@ -527,6 +536,12 @@ mpz_class BayerGrothShuffle::computeChallenge(
         }
     }
 
+    size_t perm_size = proof.permutation.size();
+    digestSizeT(evpCtx.get(), perm_size);
+    for (size_t i = 0; i < perm_size; ++i) {
+        digestSizeT(evpCtx.get(), proof.permutation[i]);
+    }
+
     size_t input_size = input.size();
     digestSizeT(evpCtx.get(), input_size);
 
@@ -618,7 +633,7 @@ void BayerGrothShuffle::computeResponses(
         mpz_class term_col = modMul(col_sum[i], challenge, pk.q);
 
         proof.z5[i] = term_row;
-        proof.z6[i] = term_col;
+        proof.z6[i] = term_row;
         proof.z7[i] = term_col;
         proof.z8[i] = term_col;
     }
@@ -881,8 +896,18 @@ bool BayerGrothShuffle::verifyEquations(
             return false;
         }
 
+        mpz_class h_z3 = modExp(pk.h, proof.z3[i], pk.p);
+        if (!constantTimeEquals(h_z3, proof.B[i][proof.permutation[i]])) {
+            return false;
+        }
+
         mpz_class g_z4 = modExp(pk.g, proof.z4[i], pk.p);
         if (!constantTimeEquals(g_z4, proof.A[inv_perm[i]][i])) {
+            return false;
+        }
+
+        mpz_class h_z4 = modExp(pk.h, proof.z4[i], pk.p);
+        if (!constantTimeEquals(h_z4, proof.B[inv_perm[i]][i])) {
             return false;
         }
     }
@@ -890,14 +915,11 @@ bool BayerGrothShuffle::verifyEquations(
     for (size_t i = 0; i < n; ++i) {
         mpz_class prod_A_row_c = ONE;
         mpz_class prod_B_row_c = ONE;
-        mpz_class prod_B_col_c = ONE;
         for (size_t j = 0; j < n; ++j) {
             mpz_class A_ij_c = modExp(proof.A[i][j], challenge, pk.p);
             mpz_class B_ij_c = modExp(proof.B[i][j], challenge, pk.p);
-            mpz_class B_ji_c = modExp(proof.B[j][i], challenge, pk.p);
             prod_A_row_c = modMul(prod_A_row_c, A_ij_c, pk.p);
             prod_B_row_c = modMul(prod_B_row_c, B_ij_c, pk.p);
-            prod_B_col_c = modMul(prod_B_col_c, B_ji_c, pk.p);
         }
 
         mpz_class g_z5 = modExp(pk.g, proof.z5[i], pk.p);
@@ -906,19 +928,19 @@ bool BayerGrothShuffle::verifyEquations(
         }
 
         mpz_class h_z6 = modExp(pk.h, proof.z6[i], pk.p);
-        if (!constantTimeEquals(h_z6, prod_B_col_c)) {
+        if (!constantTimeEquals(h_z6, prod_B_row_c)) {
             return false;
         }
     }
 
     for (size_t i = 0; i < n; ++i) {
         mpz_class prod_A_col_c = ONE;
-        mpz_class prod_B_col_c_internal = ONE;
+        mpz_class prod_B_col_c = ONE;
         for (size_t j = 0; j < n; ++j) {
             mpz_class A_ji_c = modExp(proof.A[j][i], challenge, pk.p);
             mpz_class B_ji_c = modExp(proof.B[j][i], challenge, pk.p);
             prod_A_col_c = modMul(prod_A_col_c, A_ji_c, pk.p);
-            prod_B_col_c_internal = modMul(prod_B_col_c_internal, B_ji_c, pk.p);
+            prod_B_col_c = modMul(prod_B_col_c, B_ji_c, pk.p);
         }
 
         mpz_class g_z7 = modExp(pk.g, proof.z7[i], pk.p);
@@ -927,7 +949,7 @@ bool BayerGrothShuffle::verifyEquations(
         }
 
         mpz_class h_z8 = modExp(pk.h, proof.z8[i], pk.p);
-        if (!constantTimeEquals(h_z8, prod_B_col_c_internal)) {
+        if (!constantTimeEquals(h_z8, prod_B_col_c)) {
             return false;
         }
     }
@@ -984,9 +1006,18 @@ bool BayerGrothShuffle::verify(
         return false;
     }
 
-    mpz_class challenge = computeChallenge(pk, input, output, proof);
+    mpz_class challenge;
+    try {
+        challenge = computeChallenge(pk, input, output, proof);
+    } catch (...) {
+        return false;
+    }
 
-    return verifyEquations(pk, input, output, proof, challenge);
+    try {
+        return verifyEquations(pk, input, output, proof, challenge);
+    } catch (...) {
+        return false;
+    }
 }
 
 mpz_class BayerGrothShuffle::modExp(const mpz_class& base, const mpz_class& exp, const mpz_class& mod) noexcept {
