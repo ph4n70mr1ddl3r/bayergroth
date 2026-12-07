@@ -1006,7 +1006,7 @@ bool BayerGrothShuffle::verify(
     }
 
     if (input.empty()) {
-        return true;
+        return false;
     }
 
     if (proof.A.empty() || proof.B.empty() || proof.D.empty() ||
