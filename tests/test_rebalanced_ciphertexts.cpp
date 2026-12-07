@@ -51,8 +51,8 @@ int main() {
                 "honest shuffle proof is accepted");
 
     // Rebalance the b components by k and k^-1. The products of both the a and
-    // b components stay unchanged, so product-preserving rebalancing is accepted.
-// Only per-ciphertext checks can detect non-product-preserving changes.
+    // b components stay unchanged, but per-ciphertext link checks must still
+    // reject this because individual ciphertexts no longer match the input.
     const mpz_class k = pickFactor(pk, shuffler);
     mpz_class kInv;
     if (mpz_invert(kInv.get_mpz_t(), k.get_mpz_t(), pk.p.get_mpz_t()) == 0) {
@@ -134,8 +134,8 @@ int main() {
         proof.d = BayerGrothShuffle::modMul(proof.d, proof.D[i][i], pk.p);
     }
 
-    ok &= check(shuffler.verify(pk, input, rebalanced, proof),
-                "product-preserving ciphertext rebalancing is accepted");
+    ok &= check(!shuffler.verify(pk, input, rebalanced, proof),
+                "product-preserving ciphertext rebalancing is rejected");
 
     std::cout << (ok ? "All rebalanced-ciphertext tests passed"
                      : "Rebalanced-ciphertext tests FAILED")

@@ -442,6 +442,10 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class& a, const mpz_class& 
         result |= static_cast<unsigned char>((len_diff >> (i * 8)) & 0xFF);
     }
 
+    const int a_sgn = mpz_sgn(a.get_mpz_t());
+    const int b_sgn = mpz_sgn(b.get_mpz_t());
+    result |= static_cast<unsigned char>((a_sgn - b_sgn) != 0);
+
     OPENSSL_cleanse(a_padded.data(), max_bytes);
     OPENSSL_cleanse(b_padded.data(), max_bytes);
 
