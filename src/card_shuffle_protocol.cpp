@@ -200,34 +200,24 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
     }
     std::cout << "Verification successful!" << std::endl;
 
-    std::cout << "\nRe-encrypting cards with the joint public key..." << std::endl;
-
-    std::vector<BayerGroth::Ciphertext> reencryptedCards = deckState.encryptedCards;
-    std::vector<mpz_class> reencryptionRand(deckState.encryptedCards.size());
-    for (size_t i = 0; i < deckState.encryptedCards.size(); ++i) {
-        mpz_class r = shuffler.generateRandomNumber(joint.q);
-        reencryptionRand[i] = r;
-
-        mpz_class g_r = shuffler.modExp(joint.g, r, joint.p);
-        mpz_class h_r = shuffler.modExp(joint.h, r, joint.p);
-
-        reencryptedCards[i].a = shuffler.modMul(reencryptedCards[i].a, g_r, joint.p);
-        reencryptedCards[i].b = shuffler.modMul(reencryptedCards[i].b, h_r, joint.p);
-    }
-
+    // Shuffle player 1's verified output directly. shuffle() already performs
+    // re-encryption with the provided randomness, so a separate manual
+    // re-encryption step would be redundant and would create an unproven gap
+    // where a malicious player could substitute a different deck.
     std::cout << "Shuffling deck..." << std::endl;
-    size_t n = reencryptedCards.size();
+    const std::vector<BayerGroth::Ciphertext> shuffleInput = deckState.encryptedCards;
+    const size_t n = shuffleInput.size();
     std::vector<size_t> permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
 
     std::vector<mpz_class> shuffleRand(n);
     for (size_t i = 0; i < n; ++i) {
-        shuffleRand[i] = shuffler.generateRandomNumber(player2.keyPair.pk.q);
+        shuffleRand[i] = shuffler.generateRandomNumber(joint.q);
     }
 
     BayerGroth::ShuffleProof proof;
     std::vector<BayerGroth::Ciphertext> outputCards = shuffler.shuffle(
         joint,
-        reencryptedCards,
+        shuffleInput,
         shuffleRand,
         permutation,
         proof
@@ -237,7 +227,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
     round.playerIndex = 1;
     round.proof = proof;
     round.permutation = permutation;
-    round.inputCards = reencryptedCards;
+    round.inputCards = shuffleInput;
     round.outputCards = outputCards;
     deckState.shuffleHistory.push_back(round);
 
