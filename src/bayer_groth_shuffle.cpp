@@ -390,6 +390,16 @@ Ciphertext BayerGrothShuffle::encrypt(const PublicKey& pk, const mpz_class& mess
 }
 
 Ciphertext BayerGrothShuffle::reEncrypt(const PublicKey& pk, const Ciphertext& ct, const mpz_class& r) {
+    if (!isValidPublicKey(pk)) {
+        throw std::invalid_argument("Invalid public key parameters");
+    }
+    if (!isValidElement(ct.a, pk.p) || !isValidElement(ct.b, pk.p)) {
+        throw std::invalid_argument("Ciphertext components must be in range [1, p)");
+    }
+    if (r < ZERO || r >= pk.q) {
+        throw std::invalid_argument("Re-encryption randomness must be in range [0, q)");
+    }
+
     Ciphertext result;
 
     mpz_powm(result.a.get_mpz_t(), pk.g.get_mpz_t(), r.get_mpz_t(), pk.p.get_mpz_t());
@@ -402,6 +412,16 @@ Ciphertext BayerGrothShuffle::reEncrypt(const PublicKey& pk, const Ciphertext& c
 }
 
 mpz_class BayerGrothShuffle::decrypt(const PublicKey& pk, const mpz_class& sk, const Ciphertext& ct) const {
+    if (!isValidPublicKey(pk)) {
+        throw std::invalid_argument("Invalid public key parameters");
+    }
+    if (!isValidElement(ct.a, pk.p) || !isValidElement(ct.b, pk.p)) {
+        throw std::invalid_argument("Ciphertext components must be in range [1, p)");
+    }
+    if (sk <= ZERO || sk >= pk.q) {
+        throw std::invalid_argument("Secret key must be in range [1, q)");
+    }
+
     mpz_class a_sk;
     mpz_powm(a_sk.get_mpz_t(), ct.a.get_mpz_t(), sk.get_mpz_t(), pk.p.get_mpz_t());
     mpz_class a_sk_inv;
