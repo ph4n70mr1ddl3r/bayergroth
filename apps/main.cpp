@@ -105,23 +105,6 @@ int main() {
 
     std::cout << "\n=== Bob's Turn ===" << std::endl;
 
-    std::cout << "Re-encrypting cards with the joint public key..." << std::endl;
-
-    auto reencryptStart = std::chrono::high_resolution_clock::now();
-    shuffle.setRandomGenerator(rng2);
-    std::vector<Ciphertext> bobInputDeck = deck;
-    std::vector<mpz_class> reencryptionRand(deck.size());
-    for (size_t i = 0; i < deck.size(); ++i) {
-        mpz_class r = shuffle.generateRandomNumber(joint.q);
-        reencryptionRand[i] = r;
-        mpz_class g_r = shuffle.modExp(joint.g, r, joint.p);
-        mpz_class h_r = shuffle.modExp(joint.h, r, joint.p);
-        bobInputDeck[i].a = shuffle.modMul(bobInputDeck[i].a, g_r, joint.p);
-        bobInputDeck[i].b = shuffle.modMul(bobInputDeck[i].b, h_r, joint.p);
-    }
-    auto reencryptEnd = std::chrono::high_resolution_clock::now();
-    auto reencryptDuration = std::chrono::duration_cast<std::chrono::microseconds>(reencryptEnd - reencryptStart);
-
     std::cout << "Shuffling deck..." << std::endl;
     std::vector<size_t> perm2 = BayerGrothShuffle::generatePermutation(n, rng2);
 
@@ -132,7 +115,7 @@ int main() {
 
     auto shuffle2Start = std::chrono::high_resolution_clock::now();
     ShuffleProof proof2;
-    std::vector<Ciphertext> bobOutputDeck = shuffle.shuffle(joint, bobInputDeck, rand2, perm2, proof2);
+    std::vector<Ciphertext> bobOutputDeck = shuffle.shuffle(joint, deck, rand2, perm2, proof2);
     auto shuffle2End = std::chrono::high_resolution_clock::now();
     auto shuffle2Duration = std::chrono::duration_cast<std::chrono::microseconds>(shuffle2End - shuffle2Start);
 
@@ -144,7 +127,7 @@ int main() {
     bool proof1Valid = shuffle.verify(joint, aliceInputDeck, aliceOutputDeck, proof1);
     std::cout << "Alice's shuffle proof: " << (proof1Valid ? "VALID" : "INVALID") << std::endl;
 
-    bool proof2Valid = shuffle.verify(joint, bobInputDeck, bobOutputDeck, proof2);
+    bool proof2Valid = shuffle.verify(joint, aliceOutputDeck, bobOutputDeck, proof2);
     std::cout << "Bob's shuffle proof: " << (proof2Valid ? "VALID" : "INVALID") << std::endl;
 
     if (!proof1Valid || !proof2Valid) {
@@ -217,7 +200,6 @@ int main() {
     std::cout << "Timing:" << std::endl;
     std::cout << "  Card encryption (52 cards):      " << std::setw(10) << encryptDuration.count() << " us" << std::endl;
     std::cout << "  Alice's shuffle:                 " << std::setw(10) << shuffle1Duration.count() << " us" << std::endl;
-    std::cout << "  Re-encryption:                   " << std::setw(10) << reencryptDuration.count() << " us" << std::endl;
     std::cout << "  Bob's shuffle:                   " << std::setw(10) << shuffle2Duration.count() << " us" << std::endl;
     std::cout << "  Alice's decryption share:        " << std::setw(10) << reveal1Duration.count() << " us" << std::endl;
     std::cout << "  Bob's decryption share:          " << std::setw(10) << reveal2Duration.count() << " us" << std::endl;
