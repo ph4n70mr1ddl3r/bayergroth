@@ -481,7 +481,9 @@ bool BayerGrothShuffle::constantTimeEquals(const unsigned char* a, size_t a_len,
         unsigned char b_byte = i < b_len ? b[i] : 0;
         result |= static_cast<unsigned char>(a_byte ^ b_byte);
     }
-    result |= static_cast<unsigned char>(len_diff);
+    for (size_t i = 0; i < sizeof(size_t); ++i) {
+        result |= static_cast<unsigned char>((len_diff >> (i * 8)) & 0xFF);
+    }
     return result == 0;
 }
 
