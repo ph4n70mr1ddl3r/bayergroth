@@ -1,0 +1,58 @@
+#include "card_shuffle_protocol.h"
+#include <iostream>
+
+using namespace CardShuffle;
+
+namespace {
+
+bool check(bool condition, const char* message) {
+    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
+    return condition;
+}
+
+} // namespace
+
+int main() {
+    bool ok = true;
+
+    // cooperativeReveal must not perform out-of-bounds access when the deck
+    // has not been set up (encryptedCards is empty). It should fail gracefully.
+    {
+        TwoPlayerCardShuffle proto(256);
+        proto.initializePlayers("Alice", "Bob");
+        // Intentionally do NOT call setupDeck().
+        Card card;
+        bool revealed = proto.cooperativeReveal(0, card);
+        ok &= check(!revealed,
+                    "cooperativeReveal rejects reveal when deck is not initialized");
+    }
+
+    // Out-of-range positions must also be rejected.
+    {
+        TwoPlayerCardShuffle proto(256);
+        proto.initializePlayers("Alice", "Bob");
+        proto.setupDeck();
+        Card card;
+        ok &= check(!proto.cooperativeReveal(-1, card),
+                    "cooperativeReveal rejects negative position");
+        ok &= check(!proto.cooperativeReveal(DECK_SIZE, card),
+                    "cooperativeReveal rejects position == DECK_SIZE");
+    }
+
+    // Sanity: a valid reveal still works after setup.
+    {
+        TwoPlayerCardShuffle proto(256);
+        proto.initializePlayers("Alice", "Bob");
+        proto.setupDeck();
+        Card card;
+        bool revealed = proto.cooperativeReveal(0, card);
+        ok &= check(revealed, "cooperativeReveal succeeds for a valid initialized deck position");
+        if (revealed) {
+            ok &= check(card.isValid(), "revealed card is valid");
+        }
+    }
+
+    std::cout << (ok ? "All cooperative reveal bounds tests passed"
+                     : "Cooperative reveal bounds tests FAILED") << std::endl;
+    return ok ? 0 : 1;
+}
