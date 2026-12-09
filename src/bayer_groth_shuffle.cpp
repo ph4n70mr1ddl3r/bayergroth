@@ -502,10 +502,19 @@ void BayerGrothShuffle::generateCommitments(
 
     size_t n = permutation.size();
 
-    proof.A.resize(n, std::vector<mpz_class>(n));
-    proof.B.resize(n, std::vector<mpz_class>(n));
-    proof.D.resize(n, std::vector<mpz_class>(n));
-    S_matrix.resize(n, std::vector<mpz_class>(n));
+    // resize() only sizes newly added outer elements: rows left over from a
+    // previous (differently sized) shuffle keep their old length, so indexing
+    // [i][j] would write out of bounds when n grows and leave stale rows that
+    // break verification when n shrinks. assign() replaces every row.
+    for (auto& row : S_matrix) {
+        for (auto& val : row) {
+            secureClearMpz(val);
+        }
+    }
+    S_matrix.assign(n, std::vector<mpz_class>(n));
+    proof.A.assign(n, std::vector<mpz_class>(n));
+    proof.B.assign(n, std::vector<mpz_class>(n));
+    proof.D.assign(n, std::vector<mpz_class>(n));
 
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < n; ++j) {
