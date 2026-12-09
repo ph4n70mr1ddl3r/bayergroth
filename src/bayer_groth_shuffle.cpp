@@ -829,6 +829,19 @@ bool BayerGrothShuffle::verifyEquations(
         return false;
     }
 
+    // A and B must commit to the same exponent matrix. The row, column and
+    // total responses derived from A must therefore match those derived from
+    // B; otherwise a cheating prover could commit A and B independently.
+    for (size_t i = 0; i < n; ++i) {
+        if (!constantTimeEquals(proof.z5[i], proof.z8[i]) ||
+            !constantTimeEquals(proof.z6[i], proof.z7[i])) {
+            return false;
+        }
+    }
+    if (!constantTimeEquals(proof.z9, proof.z10)) {
+        return false;
+    }
+
     if (proof.permutation.size() != n) {
         return false;
     }
