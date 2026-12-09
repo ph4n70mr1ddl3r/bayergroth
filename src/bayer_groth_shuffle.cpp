@@ -133,12 +133,20 @@ void BayerGrothShuffle::setRandomGenerator(std::mt19937_64 rng_) noexcept {
 }
 
 void BayerGrothShuffle::hashMpzToDigest(EVP_MD_CTX* ctx, const mpz_class& value) noexcept {
-    if (value == ZERO) {
-        unsigned char zero_byte = 0;
-        EVP_DigestUpdate(ctx, &zero_byte, 1);
+    // A bare concatenation of big-endian magnitudes is not injective:
+    // [0x0102, 0x03] and [0x01, 0x0203] produce the same bytes, and
+    // mpz_export drops the sign so -5 and 5 would collide. Commit to the
+    // sign and length of every value so the transcript is unambiguous.
+    const bool negative = value < ZERO;
+    const size_t size = value == ZERO ? 0 : (mpz_sizeinbase(value.get_mpz_t(), 2) + 7) / 8;
+
+    digestSizeT(ctx, negative ? 1 : 0);
+    digestSizeT(ctx, size);
+
+    if (size == 0) {
         return;
     }
-    size_t size = (mpz_sizeinbase(value.get_mpz_t(), 2) + 7) / 8;
+
     std::vector<unsigned char> bytes(size);
     size_t exported = 0;
     mpz_export(bytes.data(), &exported, 1, 1, 0, 0, value.get_mpz_t());
