@@ -1108,6 +1108,7 @@ mpz_class BayerGrothShuffle::modSub(const mpz_class& a, const mpz_class& b, cons
 mpz_class BayerGrothShuffle::modMul(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept {
     mpz_class result = a * b;
     result %= mod;
+    if (result < 0) result += mod;
     return result;
 }
 
