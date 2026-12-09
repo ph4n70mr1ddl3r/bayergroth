@@ -1093,6 +1093,9 @@ mpz_class BayerGrothShuffle::modInv(const mpz_class& a, const mpz_class& mod) no
     if (a == ZERO) {
         throw std::invalid_argument("Cannot compute modular inverse of zero");
     }
+    if (mod <= ZERO) {
+        throw std::invalid_argument("Modulus must be positive");
+    }
     mpz_class result;
     if (mpz_invert(result.get_mpz_t(), a.get_mpz_t(), mod.get_mpz_t()) == 0) {
         throw std::runtime_error("Modular inverse does not exist");
@@ -1101,6 +1104,9 @@ mpz_class BayerGrothShuffle::modInv(const mpz_class& a, const mpz_class& mod) no
 }
 
 mpz_class BayerGrothShuffle::modAdd(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept {
+    if (mod <= ZERO) {
+        return mpz_class(0);
+    }
     mpz_class result = a + b;
     result %= mod;
     if (result < 0) result += mod;
@@ -1108,6 +1114,9 @@ mpz_class BayerGrothShuffle::modAdd(const mpz_class& a, const mpz_class& b, cons
 }
 
 mpz_class BayerGrothShuffle::modSub(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept {
+    if (mod <= ZERO) {
+        return mpz_class(0);
+    }
     mpz_class result = a - b;
     result %= mod;
     if (result < 0) result += mod;
@@ -1115,6 +1124,9 @@ mpz_class BayerGrothShuffle::modSub(const mpz_class& a, const mpz_class& b, cons
 }
 
 mpz_class BayerGrothShuffle::modMul(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept {
+    if (mod <= ZERO) {
+        return mpz_class(0);
+    }
     mpz_class result = a * b;
     result %= mod;
     if (result < 0) result += mod;
@@ -1124,6 +1136,9 @@ mpz_class BayerGrothShuffle::modMul(const mpz_class& a, const mpz_class& b, cons
 mpz_class BayerGrothShuffle::modDiv(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept(false) {
     if (b == ZERO) {
         throw std::invalid_argument("Division by zero in modular arithmetic");
+    }
+    if (mod <= ZERO) {
+        throw std::invalid_argument("Modulus must be positive");
     }
     mpz_class b_inv;
     if (mpz_invert(b_inv.get_mpz_t(), b.get_mpz_t(), mod.get_mpz_t()) == 0) {
