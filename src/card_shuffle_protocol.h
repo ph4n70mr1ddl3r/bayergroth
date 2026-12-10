@@ -13,8 +13,8 @@ constexpr int DECK_SIZE = 52;
 enum Suit { HEARTS, DIAMONDS, CLUBS, SPADES };
 
 struct Card {
-    int rank;
-    Suit suit;
+    int rank = 0;
+    Suit suit = HEARTS;
     [[nodiscard]] std::string toString() const noexcept;
     [[nodiscard]] int toInt() const noexcept;
     [[nodiscard]] bool isValid() const noexcept;
