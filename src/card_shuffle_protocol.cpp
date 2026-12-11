@@ -130,14 +130,20 @@ void TwoPlayerCardShuffle::setupDeck() {
     std::cout << "All cards encrypted and ready for shuffling" << std::endl;
 }
 
-// Protocol state machine (tracked by deckState.currentPlayerIndex and the
-// shuffle history):
-//   setupDeck()          -> currentPlayerIndex = 0, history empty
-//   player1Shuffle()     -> requires index 0 + non-empty deck; sets index 1
-//   player2VerifyAndShuffle() -> requires index 1 + a round to verify
-//   player1Verify()      -> pure check, no state change (re-callable)
+// Protocol state machine (tracked by deckState.currentPlayerIndex, the
+// shuffle history, and deckState.finalVerified):
+//   setupDeck()          -> index 0, history empty, finalVerified = false
+//   player1Shuffle()     -> requires index 0 + non-empty deck; sets index 1,
+//                           finalVerified = false
+//   player2VerifyAndShuffle() -> requires index 1 + a round to verify;
+//                           sets index 0, finalVerified = false
+//   player1Verify()      -> requires the latest round to be player 2's and
+//                           index 0; pure check on success (re-callable) and
+//                           sets finalVerified = true
+//   cooperativeReveal()  -> requires finalVerified
 // Out-of-order calls are rejected instead of silently shuffling the wrong
-// deck or verifying the wrong round.
+// deck, verifying the wrong round, or revealing cards before both shuffles
+// have been verified.
 void TwoPlayerCardShuffle::player1Shuffle() {
     if (deckState.encryptedCards.empty()) {
         throw std::runtime_error("Cannot shuffle: deck not initialized (call setupDeck first)");
@@ -145,6 +151,8 @@ void TwoPlayerCardShuffle::player1Shuffle() {
     if (deckState.currentPlayerIndex != 0) {
         throw std::runtime_error("Player 1 shuffle out of order (player 2 must act first)");
     }
+    // A new shuffle invalidates any earlier final verification.
+    deckState.finalVerified = false;
     std::cout << "\n=== " << player1.name << "'s Shuffle ===" << std::endl;
 
     size_t n = deckState.encryptedCards.size();
@@ -242,6 +250,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
     deckState.encryptedCards = outputCards;
 
     deckState.currentPlayerIndex = 0;
+    deckState.finalVerified = false;
 
     std::cout << player2.name << " shuffled the deck" << std::endl;
     std::cout << "Proof generated for verification" << std::endl;
@@ -252,8 +261,13 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
 bool TwoPlayerCardShuffle::player1Verify() {
     std::cout << "\n=== " << player1.name << "'s Final Verification ===" << std::endl;
 
-    if (deckState.shuffleHistory.empty()) {
-        std::cout << "ERROR: No shuffle to verify!" << std::endl;
+    // Only player 2's shuffle (the latest round, with the turn back at
+    // player 1) may be finally verified: calling this right after player 1's
+    // own shuffle must not "verify" player 1's round as player 2's.
+    if (deckState.shuffleHistory.empty() ||
+        deckState.shuffleHistory.back().playerIndex != 1 ||
+        deckState.currentPlayerIndex != 0) {
+        std::cout << "ERROR: No player 2 shuffle to verify (out of order)!" << std::endl;
         return false;
     }
 
@@ -274,10 +288,18 @@ bool TwoPlayerCardShuffle::player1Verify() {
     std::cout << "*** Neither player knows the card order ***" << std::endl;
     std::cout << "*** Cards must be cooperatively revealed ***" << std::endl;
 
+    // Unlock cooperativeReveal() for this deck state.
+    deckState.finalVerified = true;
     return true;
 }
 
 bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card& card) {
+    // Cards may only be revealed after both shuffles have been verified
+    // (player1Verify() succeeded for the current deck state).
+    if (!deckState.finalVerified) {
+        std::cout << "ERROR: Deck has not been finally verified!" << std::endl;
+        return false;
+    }
     if (position < 0 || position >= DECK_SIZE) {
         std::cout << "Invalid position!" << std::endl;
         return false;

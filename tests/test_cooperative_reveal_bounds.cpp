@@ -27,11 +27,16 @@ int main() {
                     "cooperativeReveal rejects reveal when deck is not initialized");
     }
 
-    // Out-of-range positions must also be rejected.
+    // Out-of-range positions must also be rejected. Reveal requires a final
+    // verification first (see test_reveal_requires_final_verification), so
+    // run the full shuffle/verify sequence before probing positions.
     {
         TwoPlayerCardShuffle proto(256);
         proto.initializePlayers("Alice", "Bob");
         proto.setupDeck();
+        proto.player1Shuffle();
+        proto.player2VerifyAndShuffle();
+        proto.player1Verify();
         Card card;
         ok &= check(!proto.cooperativeReveal(-1, card),
                     "cooperativeReveal rejects negative position");
@@ -39,11 +44,14 @@ int main() {
                     "cooperativeReveal rejects position == DECK_SIZE");
     }
 
-    // Sanity: a valid reveal still works after setup.
+    // Sanity: a valid reveal still works after setup and final verification.
     {
         TwoPlayerCardShuffle proto(256);
         proto.initializePlayers("Alice", "Bob");
         proto.setupDeck();
+        proto.player1Shuffle();
+        proto.player2VerifyAndShuffle();
+        proto.player1Verify();
         Card card;
         bool revealed = proto.cooperativeReveal(0, card);
         ok &= check(revealed, "cooperativeReveal succeeds for a valid initialized deck position");

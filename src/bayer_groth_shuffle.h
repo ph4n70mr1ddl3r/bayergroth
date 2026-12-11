@@ -1,6 +1,7 @@
 #ifndef BAYER_GROTH_SHUFFLE_H
 #define BAYER_GROTH_SHUFFLE_H
 
+#include <cstddef>
 #include <vector>
 #include <random>
 #include <gmpxx.h>
@@ -139,12 +140,13 @@ private:
     [[nodiscard]] static Ciphertext reEncryptUnchecked(
         const PublicKey& pk, const Ciphertext& ct, const mpz_class& r);
 
-    // Builds A/B/D into `proof` and returns the secret exponent matrix S.
-    // The caller owns S (and clears it); keeping it out of a member makes
-    // instances reentrant and shuffle() usable from multiple threads.
+    // Builds the n x n A/B/D matrices into `proof` and returns the secret
+    // exponent matrix S. The caller owns S (and clears it); keeping it out of
+    // a member makes instances reentrant and shuffle() usable from multiple
+    // threads.
     [[nodiscard]] std::vector<std::vector<mpz_class>> generateCommitments(
         const PublicKey& pk,
-        const std::vector<size_t>& permutation,
+        size_t n,
         ShuffleProof& proof);
 
     void computeResponses(

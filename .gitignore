@@ -13,6 +13,7 @@ BayerGrothShuffleTargets.cmake
 
 # Build directories
 /build/
+/build-asan/
 */CMakeFiles/
 obj/
 

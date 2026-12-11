@@ -24,23 +24,40 @@ void secureClearMpz(mpz_class& val) noexcept;
 // NOTE: there is intentionally no const overload -- clearing through a
 // const_cast would silently mutate the caller's const object.
 template<typename T>
-auto secureClear(T& obj) noexcept
+auto secureClearImpl(T& obj) noexcept
     -> std::enable_if_t<std::is_trivially_copyable_v<T>> {
     OPENSSL_cleanse(&obj, sizeof(T));
 }
 
-inline void secureClear(mpz_class& obj) noexcept {
+inline void secureClearImpl(mpz_class& obj) noexcept {
     secureClearMpz(obj);
+}
+
+template<typename T>
+void secureClearOne(T& obj) noexcept {
+    // Every argument (not just the first) is checked for constness at
+    // compile time, so clearing through a const reference fails loudly.
+    static_assert(!std::is_const_v<std::remove_reference_t<T>>,
+                  "secureClear requires non-const arguments");
+    secureClearImpl(obj);
+}
+
+template<typename T>
+auto secureClear(T& obj) noexcept
+    -> std::enable_if_t<std::is_trivially_copyable_v<T>> {
+    static_assert(!std::is_const_v<std::remove_reference_t<T>>,
+                  "secureClear requires non-const arguments");
+    secureClearImpl(obj);
+}
+
+inline void secureClear(mpz_class& obj) noexcept {
+    secureClearImpl(obj);
 }
 
 template<typename T, typename... Rest>
 void secureClear(T& first, Rest&... rest) noexcept {
-    // Catch const arguments at compile time: secureClear must not silently
-    // do nothing (or recurse) on a const object.
-    static_assert(!std::is_const_v<std::remove_reference_t<T>>,
-                  "secureClear requires non-const arguments");
-    secureClear(first);
-    (secureClear(rest), ...);
+    secureClearOne(first);
+    (secureClearOne(rest), ...);
 }
 
 #endif // CRYPTO_UTILS_H

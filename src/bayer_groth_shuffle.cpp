@@ -540,10 +540,8 @@ bool BayerGrothShuffle::constantTimeEquals(const unsigned char* a, size_t a_len,
 
 std::vector<std::vector<mpz_class>> BayerGrothShuffle::generateCommitments(
     const PublicKey& pk,
-    const std::vector<size_t>& permutation,
+    size_t n,
     ShuffleProof& proof) {
-
-    const size_t n = permutation.size();
 
     // assign() (not resize()) so every row is replaced: a reused proof from a
     // differently sized shuffle must not keep stale rows. The secret matrix
@@ -822,7 +820,7 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     }
 
     // S is a local secret: clear it when this scope exits.
-    std::vector<std::vector<mpz_class>> S_matrix = generateCommitments(pk, permutation, proof);
+    std::vector<std::vector<mpz_class>> S_matrix = generateCommitments(pk, n, proof);
     mpz_class challenge = computeChallenge(pk, input, output, permutation, proof);
 
     mpz_class sum_output_rand = ZERO;
@@ -888,8 +886,7 @@ bool BayerGrothShuffle::verifyEquations(
             // subgroup member and leaves it no prover-free choice.
             if (!isSubgroupElement(proof.A[i][j], pk) ||
                 !isSubgroupElement(proof.B[i][j], pk) ||
-                !constantTimeEquals(proof.D[i][j],
-                                    modMul(proof.A[i][j], proof.B[i][j], pk.p))) {
+                proof.D[i][j] != modMul(proof.A[i][j], proof.B[i][j], pk.p)) {
                 return false;
             }
         }
@@ -1038,44 +1035,44 @@ bool BayerGrothShuffle::verifyEquations(
         }
     }
 
-    // Precompute A^c and B^c once (2n^2 powms) instead of exponentiating
-    // every entry twice (row pass + column pass, 4n^2 powms). The total
-    // products below are the running products of these precomputed values.
-    std::vector<std::vector<mpz_class>> A_pow(n, std::vector<mpz_class>(n));
-    std::vector<std::vector<mpz_class>> B_pow(n, std::vector<mpz_class>(n));
+    // Row, column and total products of A^c / B^c, computed in a single
+    // row-major pass: each entry is exponentiated once (2n^2 powms) and
+    // folded into its row product, its column product (tracked in O(n)
+    // accumulators), and the running total. No n x n pow matrices are
+    // materialized -- at the n=1000 cap those were hundreds of MB allocated
+    // on attacker-controlled verify() input. Column and total checks run
+    // after the pass.
+    std::vector<mpz_class> prod_A_col_c(n, ONE);
+    std::vector<mpz_class> prod_B_col_c(n, ONE);
     mpz_class prod_A_all = ONE;
     mpz_class prod_B_all = ONE;
     for (size_t i = 0; i < n; ++i) {
-        for (size_t j = 0; j < n; ++j) {
-            A_pow[i][j] = modExp(proof.A[i][j], challenge, pk.p);
-            B_pow[i][j] = modExp(proof.B[i][j], challenge, pk.p);
-            prod_A_all = modMul(prod_A_all, A_pow[i][j], pk.p);
-            prod_B_all = modMul(prod_B_all, B_pow[i][j], pk.p);
-        }
-    }
-
-    for (size_t i = 0; i < n; ++i) {
         mpz_class prod_A_row_c = ONE;
         mpz_class prod_B_row_c = ONE;
-        mpz_class prod_A_col_c = ONE;
-        mpz_class prod_B_col_c = ONE;
         for (size_t j = 0; j < n; ++j) {
-            prod_A_row_c = modMul(prod_A_row_c, A_pow[i][j], pk.p);
-            prod_B_row_c = modMul(prod_B_row_c, B_pow[i][j], pk.p);
-            prod_A_col_c = modMul(prod_A_col_c, A_pow[j][i], pk.p);
-            prod_B_col_c = modMul(prod_B_col_c, B_pow[j][i], pk.p);
+            const mpz_class A_pow_ij = modExp(proof.A[i][j], challenge, pk.p);
+            const mpz_class B_pow_ij = modExp(proof.B[i][j], challenge, pk.p);
+            prod_A_all = modMul(prod_A_all, A_pow_ij, pk.p);
+            prod_B_all = modMul(prod_B_all, B_pow_ij, pk.p);
+            prod_A_row_c = modMul(prod_A_row_c, A_pow_ij, pk.p);
+            prod_B_row_c = modMul(prod_B_row_c, B_pow_ij, pk.p);
+            prod_A_col_c[j] = modMul(prod_A_col_c[j], A_pow_ij, pk.p);
+            prod_B_col_c[j] = modMul(prod_B_col_c[j], B_pow_ij, pk.p);
         }
 
         if (!constantTimeEquals(modExp(pk.g, proof.z5[i], pk.p), prod_A_row_c)) {
             return false;
         }
-        if (!constantTimeEquals(modExp(pk.h, proof.z6[i], pk.p), prod_B_col_c)) {
-            return false;
-        }
-        if (!constantTimeEquals(modExp(pk.g, proof.z7[i], pk.p), prod_A_col_c)) {
-            return false;
-        }
         if (!constantTimeEquals(modExp(pk.h, proof.z8[i], pk.p), prod_B_row_c)) {
+            return false;
+        }
+    }
+
+    for (size_t i = 0; i < n; ++i) {
+        if (!constantTimeEquals(modExp(pk.h, proof.z6[i], pk.p), prod_B_col_c[i])) {
+            return false;
+        }
+        if (!constantTimeEquals(modExp(pk.g, proof.z7[i], pk.p), prod_A_col_c[i])) {
             return false;
         }
     }

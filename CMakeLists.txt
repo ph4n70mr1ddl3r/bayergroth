@@ -16,6 +16,9 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(GMP REQUIRED IMPORTED_TARGET gmpxx gmp)
 
 include(CTest)
+# GNUInstallDirs must be included before src/ and apps/ use
+# CMAKE_INSTALL_LIBDIR / CMAKE_INSTALL_BINDIR in their install rules.
+include(GNUInstallDirs)
 
 add_subdirectory(src)
 add_subdirectory(apps)
@@ -23,7 +26,6 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
-include(GNUInstallDirs)
 install(EXPORT bg12_targets
     FILE BayerGrothShuffleTargets.cmake
     NAMESPACE BayerGroth::

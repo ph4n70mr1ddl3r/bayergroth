@@ -50,7 +50,10 @@ Limitations — read before relying on this:
 - In the two-player demo, both players run in one process, so the secrecy
   argument ("neither player knows the order") assumes the players do not
   share memory. A real deployment must split the players across processes
-  and only exchange ciphertexts, proofs, and decryption shares.
+  and only exchange ciphertexts, proofs, and decryption shares. Within the
+  demo's state machine, reveal is gated on a successful final verification
+  (`player1Verify()`), but that gate is local bookkeeping, not a substitute
+  for the split-process boundary.
 - Nonce/`randomness` values passed to `encrypt`/`shuffle` are *not* checked
   for reuse — identical randomness values are the caller's responsibility.
   (The library draws fresh randomness internally; explicit `randomness`
@@ -152,9 +155,12 @@ retains a copy of `sk`),
 `Ciphertext { a, b }`, `ShuffleProof { A, B, D, z1..z10, t, u, d }`.
 
 Two-player protocol state machine: `setupDeck()` → `player1Shuffle()` →
-`player2VerifyAndShuffle()` → `player1Verify()` (re-callable) →
-`cooperativeReveal()` / `revealAllCards()` (returns `bool`: true iff every
-position revealed). Out-of-order shuffle calls are rejected.
+`player2VerifyAndShuffle()` → `player1Verify()` (re-callable; requires
+player 2's round to be the latest) → `cooperativeReveal()` /
+`revealAllCards()` (returns `bool`: true iff every position revealed).
+Revealing is refused until `player1Verify()` has succeeded for the current
+deck state; any new shuffle re-locks it. Out-of-order shuffle/verify calls
+are rejected.
 
 ## File structure
 
@@ -173,7 +179,7 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    └── test_*.cpp                  # 29 regression/security tests
+    └── test_*.cpp                  # 31 regression/security tests
 ```
 
 ## CI

@@ -41,6 +41,10 @@ struct DeckState {
     std::vector<BayerGroth::Ciphertext> encryptedCards;
     std::vector<ShuffleRound> shuffleHistory;
     int currentPlayerIndex = 0;
+    // Set only by a successful player1Verify(); cooperativeReveal() refuses
+    // to run while this is false, so cards cannot be revealed before both
+    // shuffles have been verified. Any new shuffle clears it again.
+    bool finalVerified = false;
 };
 
 class TwoPlayerCardShuffle {

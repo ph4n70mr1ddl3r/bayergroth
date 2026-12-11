@@ -58,7 +58,8 @@ int main() {
         KeyPair key = shuffler.generateKeyPair();
         const mpz_class sk_before = key.sk;
 
-        key = std::move(key);
+        KeyPair& self = key;
+        self = std::move(key);
         ok &= check(key.sk == sk_before,
                     "self move-assignment leaves the secret key intact");
     }
