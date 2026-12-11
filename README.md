@@ -133,8 +133,14 @@ bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
   (serialized byte sizes)
 
 `PublicKey { g, h, q, p }`, `KeyPair { pk, sk }` (move-only; secret keys are
-securely cleared on destruction paths that own them),
+securely cleared on destruction and on move, so a moved-from `KeyPair` never
+retains a copy of `sk`),
 `Ciphertext { a, b }`, `ShuffleProof { A, B, D, z1..z10, t, u, d }`.
+
+Two-player protocol state machine: `setupDeck()` → `player1Shuffle()` →
+`player2VerifyAndShuffle()` → `player1Verify()` (re-callable) →
+`cooperativeReveal()` / `revealAllCards()` (returns `bool`: true iff every
+position revealed). Out-of-order shuffle calls are rejected.
 
 ## File structure
 
@@ -153,8 +159,13 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    └── test_*.cpp                  # 24 regression/security tests
+    └── test_*.cpp                  # 27 regression/security tests
 ```
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) builds with CMake, runs the full
+CTest suite, and runs the demo app on every push and pull request.
 
 ## References
 

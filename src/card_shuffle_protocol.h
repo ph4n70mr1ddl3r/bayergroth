@@ -54,7 +54,8 @@ public:
     bool player2VerifyAndShuffle();
     bool player1Verify();
     bool cooperativeReveal(int position, Card& card);
-    void revealAllCards();
+    // Reveals every position; returns false if any card failed to reveal.
+    bool revealAllCards();
     void printDeckState() const;
 
 private:

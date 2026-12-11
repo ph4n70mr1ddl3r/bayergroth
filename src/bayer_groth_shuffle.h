@@ -21,12 +21,13 @@ struct KeyPair {
     KeyPair() = default;
     KeyPair(const KeyPair&) = delete;
     KeyPair& operator=(const KeyPair&) = delete;
-    KeyPair(KeyPair&&) noexcept = default;
-    KeyPair& operator=(KeyPair&&) noexcept = default;
+    KeyPair(KeyPair&& other) noexcept;
+    KeyPair& operator=(KeyPair&& other) noexcept;
 
     // Defined in bayer_groth_shuffle.cpp (see secureClearMpz) so the header
     // does not pull in crypto_utils.h. Clears sk so it is not left in heap
-    // memory when the key pair is destroyed.
+    // memory when the key pair is destroyed. Move operations clear the
+    // source's sk (default mpz_class move would leave a copy behind).
     ~KeyPair();
 };
 
@@ -149,7 +150,7 @@ private:
 
     // ctx is an EVP_MD_CTX* (opaque here; the header does not pull in
     // <openssl/evp.h>). The .cpp casts it back.
-    static void hashMpzToDigest(void* ctx, const mpz_class& value) noexcept;
+    static void hashMpzToDigest(void* ctx, const mpz_class& value);
     [[nodiscard]] static bool isValidPublicKey(const PublicKey& pk) noexcept;
     [[nodiscard]] static bool isSafePrime(const mpz_class& p, const mpz_class& q) noexcept;
 };

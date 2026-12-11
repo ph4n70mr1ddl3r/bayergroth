@@ -16,17 +16,23 @@ static const mpz_class ZERO(0);
 static const mpz_class ONE(1);
 static const mpz_class TWO(2);
 static constexpr int PRIME_ITERATIONS = 100;
+static constexpr int KEYGEN_PRIME_ITERATIONS = 40;
 static constexpr size_t MAX_SHUFFLE_SIZE = 1000;
 static constexpr char PROTOCOL_ID[] = "BayerGroth2012-Shuffle-v1";
 
-static void digestSizeT(EVP_MD_CTX* ctx, size_t value) noexcept {
-    unsigned char bytes[sizeof(size_t)];
-    constexpr size_t byte_count = sizeof(size_t);
+// Fixed 8-byte big-endian length framing for the Fiat-Shamir transcript.
+// Using sizeof(size_t) would make the challenge platform-dependent (4-byte
+// framing on 32-bit, 8-byte on 64-bit), breaking cross-platform verification.
+static void digestSizeT(EVP_MD_CTX* ctx, size_t value) {
+    unsigned char bytes[8];
+    constexpr size_t byte_count = 8;
     for (size_t i = 0; i < byte_count; ++i) {
-        size_t shift = i * 8;
-        bytes[byte_count - 1 - i] = static_cast<unsigned char>((value >> shift) & 0xFF);
+        const size_t shift = (byte_count - 1 - i) * 8;
+        bytes[i] = static_cast<unsigned char>((value >> shift) & 0xFF);
     }
-    EVP_DigestUpdate(ctx, bytes, byte_count);
+    if (EVP_DigestUpdate(ctx, bytes, byte_count) != 1) {
+        throw std::runtime_error("Failed to update EVP digest");
+    }
 }
 
 static bool isValidElement(const mpz_class& val, const mpz_class& mod) noexcept {
@@ -63,18 +69,6 @@ struct GmpRandState {
     GmpRandState& operator=(const GmpRandState&) = delete;
 };
 
-struct SeedCleanup {
-    std::vector<unsigned char>& seed_bytes;
-    mpz_class& seed_mpz;
-    ~SeedCleanup() {
-        if (!seed_bytes.empty()) {
-            secureClearBytes(seed_bytes.data(), seed_bytes.size());
-            seed_bytes.clear();
-        }
-        secureClearMpz(seed_mpz);
-    }
-};
-
 } // anonymous namespace
 
 BayerGrothShuffle::BayerGrothShuffle(int securityParam_)
@@ -89,11 +83,26 @@ BayerGrothShuffle::BayerGrothShuffle(int securityParam_)
 
 BayerGrothShuffle::~BayerGrothShuffle() noexcept = default;
 
+KeyPair::KeyPair(KeyPair&& other) noexcept
+    : pk(std::move(other.pk)), sk(std::move(other.sk)) {
+    secureClearMpz(other.sk);
+}
+
+KeyPair& KeyPair::operator=(KeyPair&& other) noexcept {
+    if (this != &other) {
+        secureClearMpz(sk);
+        pk = std::move(other.pk);
+        sk = std::move(other.sk);
+        secureClearMpz(other.sk);
+    }
+    return *this;
+}
+
 KeyPair::~KeyPair() {
     secureClearMpz(sk);
 }
 
-void BayerGrothShuffle::hashMpzToDigest(void* ctx_void, const mpz_class& value) noexcept {
+void BayerGrothShuffle::hashMpzToDigest(void* ctx_void, const mpz_class& value) {
     EVP_MD_CTX* ctx = static_cast<EVP_MD_CTX*>(ctx_void);
     // A bare concatenation of big-endian magnitudes is not injective:
     // [0x0102, 0x03] and [0x01, 0x0203] produce the same bytes, and
@@ -112,8 +121,9 @@ void BayerGrothShuffle::hashMpzToDigest(void* ctx_void, const mpz_class& value) 
     std::vector<unsigned char> bytes(size);
     size_t exported = 0;
     mpz_export(bytes.data(), &exported, 1, 1, 0, 0, value.get_mpz_t());
-    if (exported > 0) {
-        EVP_DigestUpdate(ctx, bytes.data(), exported);
+    if (exported > 0 && EVP_DigestUpdate(ctx, bytes.data(), exported) != 1) {
+        OPENSSL_cleanse(bytes.data(), size);
+        throw std::runtime_error("Failed to update EVP digest");
     }
     OPENSSL_cleanse(bytes.data(), size);
 }
@@ -182,7 +192,9 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
 
     size_t limit_bits = mpz_sizeinbase(limit.get_mpz_t(), 2);
     size_t byte_count = (limit_bits + 7) / 8;
-    if (byte_count < 32) byte_count = 32;
+    // Small floor so tiny limits still draw from a few bytes (keeps rejection
+    // probability negligible) without forcing 32 bytes for e.g. limit=3.
+    if (byte_count < 4) byte_count = 4;
 
     // Compute 256^byte_count = the size of the random range [0, 256^byte_count)
     mpz_class range_pow;
@@ -240,10 +252,19 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
     std::vector<unsigned char> seed_bytes(64);
     getRandomBytesFromDevice(seed_bytes.data(), seed_bytes.size());
 
-    mpz_class seed_mpz;
-    SeedCleanup cleanup{seed_bytes, seed_mpz};
-    mpz_import(seed_mpz.get_mpz_t(), seed_bytes.size(), 1, 1, 0, 0, seed_bytes.data());
-    gmp_randseed(randState.state, seed_mpz.get_mpz_t());
+    // Clear the seed immediately after seeding the randstate: the safe-prime
+    // search below can run for a long time and should not keep seed material
+    // resident. The randstate itself only drives public prime/generator
+    // search (outputs are public); the secret key uses getSecureRandom.
+    {
+        mpz_class seed_mpz;
+        mpz_import(seed_mpz.get_mpz_t(), seed_bytes.size(), 1, 1, 0, 0, seed_bytes.data());
+        gmp_randseed(randState.state, seed_mpz.get_mpz_t());
+        secureClearMpz(seed_mpz);
+    }
+    secureClearBytes(seed_bytes.data(), seed_bytes.size());
+    seed_bytes.clear();
+    seed_bytes.shrink_to_fit();
 
     size_t p_bits = securityParam;
     size_t q_bits = p_bits - 1;
@@ -263,12 +284,19 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
 
         do {
             mpz_nextprime(q.get_mpz_t(), q.get_mpz_t());
-        } while (mpz_probab_prime_p(q.get_mpz_t(), PRIME_ITERATIONS) == 0);
+        } while (mpz_probab_prime_p(q.get_mpz_t(), KEYGEN_PRIME_ITERATIONS) == 0);
+
+        // mpz_nextprime can carry into q_bits+1 bits (interval straddling a
+        // power of two), which would make p exceed securityParam bits.
+        if (mpz_sizeinbase(q.get_mpz_t(), 2) != q_bits) {
+            ++prime_attempts;
+            continue;
+        }
 
         mpz_mul_ui(p.get_mpz_t(), q.get_mpz_t(), 2);
         mpz_add_ui(p.get_mpz_t(), p.get_mpz_t(), 1);
 
-        if (mpz_probab_prime_p(p.get_mpz_t(), PRIME_ITERATIONS) != 0) {
+        if (mpz_probab_prime_p(p.get_mpz_t(), KEYGEN_PRIME_ITERATIONS) != 0) {
             found_safe_prime = true;
             break;
         }
@@ -278,6 +306,13 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
 
     if (!found_safe_prime) {
         throw std::runtime_error("Failed to generate safe prime");
+    }
+
+    // Pin the documented bit lengths: q has exactly q_bits bits, p exactly
+    // p_bits bits (guards the nextprime carry case above).
+    if (mpz_sizeinbase(q.get_mpz_t(), 2) != q_bits ||
+        mpz_sizeinbase(p.get_mpz_t(), 2) != p_bits) {
+        throw std::runtime_error("Generated prime has unexpected bit length");
     }
 
     keyPair.pk.q = q;
@@ -292,6 +327,10 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
     while (attempts < MAX_GENERATOR_ATTEMPTS) {
         mpz_urandomb(g_candidate.get_mpz_t(), randState.state, p_bits);
         g_candidate = modAdd(g_candidate, TWO, keyPair.pk.p);
+        if (g_candidate >= keyPair.pk.p) {
+            ++attempts;
+            continue;
+        }
 
         mpz_powm(g_power.get_mpz_t(), g_candidate.get_mpz_t(),
                  keyPair.pk.q.get_mpz_t(), keyPair.pk.p.get_mpz_t());
@@ -517,9 +556,10 @@ mpz_class BayerGrothShuffle::computeChallenge(
     }
 
     unsigned char domain_sep = 0x01;
-    EVP_DigestUpdate(evpCtx.get(), &domain_sep, sizeof(domain_sep));
-
-    EVP_DigestUpdate(evpCtx.get(), PROTOCOL_ID, std::strlen(PROTOCOL_ID));
+    if (EVP_DigestUpdate(evpCtx.get(), &domain_sep, sizeof(domain_sep)) != 1 ||
+        EVP_DigestUpdate(evpCtx.get(), PROTOCOL_ID, std::strlen(PROTOCOL_ID)) != 1) {
+        throw std::runtime_error("Failed to update EVP digest");
+    }
 
     size_t n = proof.A.size();
     digestSizeT(evpCtx.get(), n);
@@ -576,7 +616,9 @@ mpz_class BayerGrothShuffle::computeChallenge(
         hashMpzToDigest(evpCtx.get(), ct.b);
     }
 
-    EVP_DigestFinal_ex(evpCtx.get(), hash, &hash_len);
+    if (EVP_DigestFinal_ex(evpCtx.get(), hash, &hash_len) != 1) {
+        throw std::runtime_error("Failed to finalize EVP digest");
+    }
 
     static constexpr unsigned int TRUNCATED_HASH_LEN = 64;
     if (hash_len < TRUNCATED_HASH_LEN) {
@@ -766,14 +808,17 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     }
     S_matrix.clear();
 
-    mpz_class sum_other_z1 = ZERO;
+    mpz_class sum_z1 = ZERO;
     for (size_t i = 1; i < n; ++i) {
-        sum_other_z1 = modAdd(sum_other_z1, proof.z1[i], pk.q);
+        sum_z1 = modAdd(sum_z1, proof.z1[i], pk.q);
     }
-    proof.z1[0] = modSub(expected_sum_z1, sum_other_z1, pk.q);
+    proof.z1[0] = modSub(expected_sum_z1, sum_z1, pk.q);
+    sum_z1 = modAdd(sum_z1, proof.z1[0], pk.q);
 
-    proof.t = modExp(pk.g, expected_sum_z1, pk.p);
-    proof.u = modExp(pk.h, expected_sum_z1, pk.p);
+    // sum_z1 == expected_sum_z1 by construction; using the accumulated sum
+    // avoids a redundant modAdd/modSub round-trip.
+    proof.t = modExp(pk.g, sum_z1, pk.p);
+    proof.u = modExp(pk.h, sum_z1, pk.p);
 
     return output;
 }
@@ -849,17 +894,8 @@ bool BayerGrothShuffle::verifyEquations(
         return false;
     }
 
-    if (permutation.size() != n) {
-        return false;
-    }
-    std::vector<bool> seen(n, false);
-    for (size_t j = 0; j < n; ++j) {
-        const size_t p = permutation[j];
-        if (p >= n || seen[p]) {
-            return false;
-        }
-        seen[p] = true;
-    }
+    // Permutation size/bijection was already checked in verify() before
+    // hashing; verifyEquations assumes it holds.
 
     mpz_class sum_z1 = ZERO;
     for (size_t i = 0; i < n; ++i) {
@@ -1045,6 +1081,31 @@ bool BayerGrothShuffle::verify(
     if (proof.A.empty() || proof.B.empty() || proof.D.empty() ||
         proof.z1.empty() || proof.z5.empty() || permutation.empty()) {
         return false;
+    }
+
+    // Reject dimension mismatches before hashing: computeChallenge walks the
+    // full proof, so a hostile proof with huge/ragged matrices would force
+    // hashing work (and memory) far beyond what shuffle() produces.
+    const size_t n = input.size();
+    if (permutation.size() != n || proof.A.size() != n || proof.B.size() != n ||
+        proof.D.size() != n || proof.z1.size() != n || proof.z2.size() != n ||
+        proof.z3.size() != n || proof.z4.size() != n || proof.z5.size() != n ||
+        proof.z6.size() != n || proof.z7.size() != n || proof.z8.size() != n) {
+        return false;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        if (proof.A[i].size() != n || proof.B[i].size() != n || proof.D[i].size() != n) {
+            return false;
+        }
+    }
+    {
+        std::vector<bool> seen(n, false);
+        for (size_t p : permutation) {
+            if (p >= n || seen[p]) {
+                return false;
+            }
+            seen[p] = true;
+        }
     }
 
     mpz_class challenge;

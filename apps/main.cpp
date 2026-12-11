@@ -49,6 +49,9 @@ int main() {
         std::cout << "This ensures neither player knows the deck order alone." << std::endl;
 
         const auto revealStart = std::chrono::high_resolution_clock::now();
+        // Deliberately not revealAllCards(): the demo wants to verify the
+        // revealed cards form a full deck (distinctness), which a bare
+        // "all revealed" boolean cannot prove.
         std::set<int> seen;
         bool revealOk = true;
         for (int i = 0; i < CardShuffle::DECK_SIZE; ++i) {

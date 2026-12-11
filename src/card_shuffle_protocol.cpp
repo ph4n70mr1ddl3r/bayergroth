@@ -1,7 +1,6 @@
 #include "card_shuffle_protocol.h"
 #include "crypto_utils.h"
 #include <iostream>
-#include <random>
 #include <iomanip>
 #include <utility>
 #include <gmp.h>
@@ -80,13 +79,16 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string& player1Name, con
     keyPair2.pk.g = player1.keyPair.pk.g;
     do {
         keyPair2.sk = shuffler.generateRandomNumber(keyPair2.pk.q);
-    } while (keyPair2.sk <= mpz_class(1));
+    } while (keyPair2.sk <= mpz_class(1) ||
+             shuffler.constantTimeEquals(
+                 shuffler.modExp(keyPair2.pk.g, keyPair2.sk, keyPair2.pk.p),
+                 keyPair2.pk.g));
     keyPair2.pk.h = shuffler.modExp(keyPair2.pk.g, keyPair2.sk, keyPair2.pk.p);
     player2.keyPair = std::move(keyPair2);
 
     std::cout << "\n=== Player Initialization ===" << std::endl;
     std::cout << player1.name << " generated key pair" << std::endl;
-    std::cout << player2.name << " generated key pair" << std::endl;
+    std::cout << player2.name << " generated key pair" << std::flush;
 
     if (!verifyKeyCompatibility(player1.keyPair, player2.keyPair)) {
         throw std::runtime_error("Player key incompatibility detected");
@@ -123,9 +125,22 @@ void TwoPlayerCardShuffle::setupDeck() {
     std::cout << "All cards encrypted and ready for shuffling" << std::endl;
 }
 
+// Protocol state machine (tracked by deckState.currentPlayerIndex and the
+// shuffle history):
+//   setupDeck()          -> currentPlayerIndex = 0, history empty
+//   player1Shuffle()     -> requires index 0 + non-empty deck; sets index 1
+//   player2VerifyAndShuffle() -> requires index 1 + a round to verify
+//   player1Verify()      -> pure check, no state change (re-callable)
+// Out-of-order calls are rejected instead of silently shuffling the wrong
+// deck or verifying the wrong round.
 void TwoPlayerCardShuffle::player1Shuffle() {
+    if (deckState.encryptedCards.empty()) {
+        throw std::runtime_error("Cannot shuffle: deck not initialized (call setupDeck first)");
+    }
+    if (deckState.currentPlayerIndex != 0) {
+        throw std::runtime_error("Player 1 shuffle out of order (player 2 must act first)");
+    }
     std::cout << "\n=== " << player1.name << "'s Shuffle ===" << std::endl;
-
 
     size_t n = deckState.encryptedCards.size();
     std::vector<size_t> permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
@@ -166,6 +181,10 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
 
     if (deckState.shuffleHistory.empty()) {
         std::cout << "ERROR: No shuffle to verify!" << std::endl;
+        return false;
+    }
+    if (deckState.currentPlayerIndex != 1) {
+        std::cout << "ERROR: Out of order (player 1 must shuffle first)!" << std::endl;
         return false;
     }
 
@@ -291,7 +310,9 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card& card) {
     mpz_class share2;
     mpz_powm(share2.get_mpz_t(), ct.a.get_mpz_t(), player2.keyPair.sk.get_mpz_t(), joint.p.get_mpz_t());
 
-    const mpz_class combined_share = shuffler.modMul(share1, share2, joint.p);
+    // Non-const: secureClear() below must be able to zero it (there is
+    // intentionally no const overload).
+    mpz_class combined_share = shuffler.modMul(share1, share2, joint.p);
 
     std::cout << "Combining shares to reveal card..." << std::endl;
 
@@ -322,7 +343,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card& card) {
     return true;
 }
 
-void TwoPlayerCardShuffle::revealAllCards() {
+bool TwoPlayerCardShuffle::revealAllCards() {
     std::cout << "\n=== Cooperative Reveal of All Cards ===" << std::endl;
     std::cout << "Cards will be revealed in order (0-" << (DECK_SIZE - 1) << "):" << std::endl;
     std::cout << std::string(50, '-') << std::endl;
@@ -331,7 +352,7 @@ void TwoPlayerCardShuffle::revealAllCards() {
     for (int i = 0; i < DECK_SIZE; ++i) {
         Card card;
         if (cooperativeReveal(i, card)) {
-            std::cout << "Position " << std::setw(2) << i << ": " << card.toString() << std::endl;
+            std::cout << "Position " << std::setw(2) << i << ": " << card.toString() << std::flush;
         } else {
             failures++;
             std::cout << "Position " << std::setw(2) << i << ": FAILED" << std::endl;
@@ -342,6 +363,7 @@ void TwoPlayerCardShuffle::revealAllCards() {
     if (failures > 0) {
         std::cout << "WARNING: " << failures << " card(s) could not be revealed" << std::endl;
     }
+    return failures == 0;
 }
 
 void TwoPlayerCardShuffle::printDeckState() const {
