@@ -70,10 +70,15 @@ public:
     ~BayerGrothShuffle() noexcept;
 
     [[nodiscard]] KeyPair generateKeyPair() noexcept(false);
+    // Message domain is [1, p); anything else throws std::invalid_argument.
     [[nodiscard]] Ciphertext encrypt(const PublicKey& pk, const mpz_class& message) noexcept(false);
+    // r domain is [0, q). ct.a must be in the order-q subgroup; ct.b only in
+    // [1, p) (it carries the message, which need not be a subgroup member).
     [[nodiscard]] Ciphertext reEncrypt(const PublicKey& pk, const Ciphertext& ct, const mpz_class& r) noexcept(false);
     [[nodiscard]] mpz_class decrypt(const PublicKey& pk, const mpz_class& sk, const Ciphertext& ct) const noexcept(false);
 
+    // randomness[i] domain is [0, q); input a-components must be in the
+    // order-q subgroup. Throws std::invalid_argument on any violation.
     [[nodiscard]] std::vector<Ciphertext> shuffle(
         const PublicKey& pk,
         const std::vector<Ciphertext>& input,
@@ -114,6 +119,17 @@ public:
 
 private:
     int securityParam;
+
+    // Memoized result of the last isValidPublicKey() call. Validation costs
+    // two 100-round Miller-Rabin tests plus several exponentiations, and hot
+    // paths (encrypting a deck, verifying proofs) repeat it for the same key
+    // dozens of times. The cache holds at most one key; a different key
+    // simply revalidates and replaces it. mutable because verify() is const.
+    // Not thread-safe: sharing one instance across threads for concurrent
+    // validation races on the cache (per-instance use remains the contract).
+    mutable bool hasValidatedKey = false;
+    mutable PublicKey validatedKey;
+    [[nodiscard]] bool isValidPublicKeyCached(const PublicKey& pk) const noexcept;
 
     [[nodiscard]] static mpz_class getRandomExponent(const mpz_class& q);
 

@@ -45,8 +45,7 @@ ShuffleProof buildProof(BayerGrothShuffle& shuffler,
         for (size_t j = 0; j < n; ++j) {
             proof.A[i][j] = BayerGrothShuffle::modExp(pk.g, SA[i][j], p);
             proof.B[i][j] = BayerGrothShuffle::modExp(pk.h, SB[i][j], p);
-            proof.D[i][j] = BayerGrothShuffle::modExp(
-                pk.g, randExp(shuffler, q), p);
+            proof.D[i][j] = BayerGrothShuffle::modMul(proof.A[i][j], proof.B[i][j], p);
         }
     }
 

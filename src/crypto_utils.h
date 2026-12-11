@@ -9,8 +9,6 @@
 #include <gmpxx.h>
 #include <gmp.h>
 
-#include "bayer_groth_shuffle.h"
-
 void getRandomBytesFromDevice(unsigned char* buffer, size_t size);
 
 [[nodiscard]] std::vector<unsigned char> getRandomBytesFromDevice(size_t size);

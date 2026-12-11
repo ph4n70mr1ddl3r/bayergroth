@@ -76,8 +76,7 @@ int main() {
             s[i][j] = shuffler.generateRandomNumber(pk.q);
             proof.A[i][j] = BayerGrothShuffle::modExp(pk.g, s[i][j], pk.p);
             proof.B[i][j] = BayerGrothShuffle::modExp(pk.h, s[i][j], pk.p);
-            proof.D[i][j] = BayerGrothShuffle::modExp(
-                pk.g, shuffler.generateRandomNumber(pk.q), pk.p);
+            proof.D[i][j] = BayerGrothShuffle::modMul(proof.A[i][j], proof.B[i][j], pk.p);
         }
     }
 

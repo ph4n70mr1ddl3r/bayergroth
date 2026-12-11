@@ -5,10 +5,13 @@
 
 using namespace BayerGroth;
 
+namespace {
+
 bool check(bool condition, const char* message) {
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
+} // namespace
 
 int main() {
     std::mt19937_64 rng(20261208);

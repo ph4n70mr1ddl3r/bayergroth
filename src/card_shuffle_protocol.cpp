@@ -68,6 +68,11 @@ TwoPlayerCardShuffle::~TwoPlayerCardShuffle() noexcept {
 }
 
 void TwoPlayerCardShuffle::initializePlayers(const std::string& player1Name, const std::string& player2Name) {
+    // Re-initialization replaces both key pairs; any deck encrypted under the
+    // previous joint key would be undecryptable, so drop it (and its history)
+    // rather than leave stale state behind.
+    deckState = DeckState{};
+
     player1.name = player1Name;
     player2.name = player2Name;
 
@@ -398,9 +403,14 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair& key
     bool h2_matches = shuffler.constantTimeEquals(h2_g2, pk2.h);
     secureClear(h1_g1, h2_g2);
 
+    // The joint key h_joint = h1*h2 must not be the identity: otherwise
+    // encryption under the joint key would be m * 1 = m (plaintext).
+    const mpz_class h_joint = shuffler.modMul(pk1.h, pk2.h, pk1.p);
+    const bool joint_h_valid = !shuffler.constantTimeEquals(h_joint, mpz_class(1));
+
     bool compatible = p_match && q_match && g_match && g1_order && g2_order &&
                       g1_in_range && g2_in_range &&
-                      h1_matches && h2_matches;
+                      h1_matches && h2_matches && joint_h_valid;
 
     if (!p_match) {
         std::cout << "ERROR: Players have different prime modulus p" << std::endl;
@@ -416,6 +426,9 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair& key
     }
     if (!g1_in_range || !g2_in_range) {
         std::cout << "ERROR: Generator g is not in the valid range" << std::endl;
+    }
+    if (!joint_h_valid) {
+        std::cout << "ERROR: Joint public key h is the identity" << std::endl;
     }
 
     if (compatible) {

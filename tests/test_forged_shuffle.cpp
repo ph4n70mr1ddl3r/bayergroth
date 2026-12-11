@@ -37,8 +37,7 @@ ShuffleProof forgeProof(BayerGrothShuffle& shuffler,
                 s[i][j] = shuffler.generateRandomNumber(q);
                 proof.A[i][j] = BayerGrothShuffle::modExp(pk.g, s[i][j], p);
                 proof.B[i][j] = BayerGrothShuffle::modExp(pk.h, s[i][j], p);
-                proof.D[i][j] = BayerGrothShuffle::modExp(
-                    pk.g, shuffler.generateRandomNumber(q), p);
+                proof.D[i][j] = BayerGrothShuffle::modMul(proof.A[i][j], proof.B[i][j], p);
             }
         }
 

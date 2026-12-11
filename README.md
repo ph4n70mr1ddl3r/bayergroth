@@ -55,10 +55,21 @@ Limitations — read before relying on this:
   for reuse — identical randomness values are the caller's responsibility.
   (The library draws fresh randomness internally; explicit `randomness`
   vectors are for tests and for reproducible shuffles.)
-- `BayerGrothShuffle::shuffle` is not thread-safe on a single instance if
-  the same `ShuffleProof` object is written concurrently from two threads
-  (the proof matrices are caller-owned scratch space). Each thread should
-  use its own `BayerGrothShuffle` instance and proof object.
+- Group elements presented to the API are validated for membership in the
+  order-`q` subgroup (`x^q == 1 mod p`): ciphertext `a` components,
+  commitments `A`/`B`/`D`, and `t`/`u`/`d`. Ciphertext `b` components are
+  only range-checked (`[1, p)`), because `b = m·h^r` inherits the message's
+  coset and messages are not subgroup-restricted. `D` entries are bound to
+  `A·B` entrywise, so they carry no prover-free choice.
+- Exponentiations use GMP `mpz_powm`, which is not constant-time; the
+  constant-time helpers cover comparisons only. Do not expose secret-key
+  exponentiations to a timing oracle.
+- `BayerGrothShuffle` instances memoize the last validated public key, so an
+  instance is not thread-safe for concurrent validation. `shuffle` is
+  additionally not thread-safe on a single instance if the same
+  `ShuffleProof` object is written concurrently from two threads (the proof
+  matrices are caller-owned scratch space). Each thread should use its own
+  `BayerGrothShuffle` instance and proof object.
 
 ## Building
 
@@ -120,9 +131,12 @@ bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
 
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
   `h = g^sk`)
-- `encrypt(pk, message)` / `decrypt(pk, sk, ct)` / `reEncrypt(pk, ct, r)`
+- `encrypt(pk, message)` — message domain `[1, p)`; `decrypt(pk, sk, ct)`;
+  `reEncrypt(pk, ct, r)` — `r` domain `[0, q)`. All throw
+  `std::invalid_argument` outside their domains.
 - `shuffle(pk, input, randomness, permutation, proof)` → output ciphertexts;
-  fills `proof` (which does not contain the permutation)
+  `randomness` entries take values in `[0, q)`. Fills `proof` (which does
+  not contain the permutation).
 - `verify(pk, input, output, permutation, proof)` → `bool`
 - `computeChallenge(pk, input, output, permutation, proof)` → Fiat-Shamir
   challenge (also used by tests that forge proofs from scratch)
@@ -130,7 +144,7 @@ bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
   `getSecureRandom(limit)`, `generatePermutation(n, rng)`,
   `constantTimeEquals(...)`
 - Free helpers: `estimateProofSize(proof)`, `estimateCiphertextSize(ct)`
-  (serialized byte sizes)
+  (sums of the byte lengths of the components' magnitudes)
 
 `PublicKey { g, h, q, p }`, `KeyPair { pk, sk }` (move-only; secret keys are
 securely cleared on destruction and on move, so a moved-from `KeyPair` never
@@ -159,13 +173,15 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    └── test_*.cpp                  # 27 regression/security tests
+    └── test_*.cpp                  # 29 regression/security tests
 ```
 
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) builds with CMake, runs the full
-CTest suite, and runs the demo app on every push and pull request.
+CTest suite, and runs the demo app on every push and pull request. A second
+job builds in Debug mode with AddressSanitizer and UndefinedBehaviorSanitizer
+and runs the suite under them.
 
 ## References
 
