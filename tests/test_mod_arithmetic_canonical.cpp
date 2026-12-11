@@ -44,6 +44,16 @@ int main() {
                     mpz_class(2)),
                 "modMul result compares equal to its canonical residue");
 
+    // modExp must agree: GMP's mpz_powm already canonicalizes a negative
+    // base, so (-5)^2 mod 7 == 4 and (-5)^3 mod 7 == 1. Returning 0 here (the
+    // old behavior) silently disagreed with every other helper.
+    ok &= check(BayerGrothShuffle::modExp(mpz_class(-5), mpz_class(2), mod) == mpz_class(4),
+                "modExp(-5, 2, 7) is the canonical residue 4");
+    ok &= check(BayerGrothShuffle::modExp(mpz_class(-5), mpz_class(3), mod) == mpz_class(1),
+                "modExp(-5, 3, 7) is the canonical residue 1");
+    ok &= check(BayerGrothShuffle::modExp(mpz_class(2), mpz_class(3), mod) == mpz_class(1),
+                "modExp(2, 3, 7) still equals 1");
+
     // modDiv delegates to modMul, so a negative numerator must normalize too.
     ok &= check(BayerGrothShuffle::modDiv(mpz_class(-3), mpz_class(5), mod) == mpz_class(5),
                 "modDiv(-3, 5, 7) is the canonical residue 5");

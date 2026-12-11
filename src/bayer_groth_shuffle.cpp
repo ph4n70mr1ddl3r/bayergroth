@@ -758,7 +758,7 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     ShuffleProof& proof) {
 
     if (!isValidPublicKeyCached(pk)) {
-        throw std::invalid_argument("Invalid public key");
+        throw std::invalid_argument("Invalid public key parameters");
     }
 
     size_t n = input.size();
@@ -1158,10 +1158,13 @@ bool BayerGrothShuffle::verify(
 }
 
 mpz_class BayerGrothShuffle::modExp(const mpz_class& base, const mpz_class& exp, const mpz_class& mod) noexcept {
-    if (exp < ZERO || base < ZERO || mod <= ZERO) {
+    if (exp < ZERO || mod <= ONE) {
         return mpz_class(0);
     }
     mpz_class result;
+    // mpz_powm accepts a negative base and returns the canonical residue in
+    // [0, mod), matching modAdd/modSub/modMul. Returning 0 for a negative
+    // base (as this helper used to) silently corrupted caller comparisons.
     mpz_powm(result.get_mpz_t(), base.get_mpz_t(), exp.get_mpz_t(), mod.get_mpz_t());
     return result;
 }

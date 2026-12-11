@@ -77,7 +77,8 @@ Limitations — read before relying on this:
 ## Building
 
 Prerequisites: CMake 3.16+, a C++17 compiler, OpenSSL (libcrypto headers),
-GMP (including the C++ bindings, `gmpxx`), and pkg-config.
+and GMP (including the C++ bindings, `gmpxx`). pkg-config is used when
+available to locate GMP; otherwise CMake falls back to `find_library`.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -159,8 +160,8 @@ Two-player protocol state machine: `setupDeck()` → `player1Shuffle()` →
 player 2's round to be the latest) → `cooperativeReveal()` /
 `revealAllCards()` (returns `bool`: true iff every position revealed).
 Revealing is refused until `player1Verify()` has succeeded for the current
-deck state; any new shuffle re-locks it. Out-of-order shuffle/verify calls
-are rejected.
+deck state; any new shuffle — or a fresh `setupDeck()` — re-locks it.
+Out-of-order shuffle/verify calls are rejected.
 
 ## File structure
 
@@ -179,7 +180,7 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    └── test_*.cpp                  # 31 regression/security tests
+    └── test_*.cpp                  # 32 regression/security tests
 ```
 
 ## CI

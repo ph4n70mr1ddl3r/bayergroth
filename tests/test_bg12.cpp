@@ -1,6 +1,5 @@
 #include "bayer_groth_shuffle.h"
 #include <iostream>
-#include <iomanip>
 #include <vector>
 #include <random>
 #include <chrono>
@@ -8,7 +7,17 @@
 
 using namespace BayerGroth;
 
+namespace {
+
+bool check(bool condition, const char* message) {
+    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
+    return condition;
+}
+
+} // namespace
+
 int main() {
+    bool all_ok = true;
     std::cout << "========================================" << std::endl;
     std::cout << "  Bayer-Groth 2012 Shuffle Protocol" << std::endl;
     std::cout << "  Full Test" << std::endl;
@@ -33,7 +42,7 @@ int main() {
         input.push_back(ct);
     }
     std::cout << "    Encrypted " << input.size() << " messages" << std::endl;
-    
+
     size_t ctSize = estimateCiphertextSize(input[0]);
     std::cout << "    Ciphertext size: " << ctSize << " bytes each" << std::endl;
 
@@ -54,12 +63,12 @@ int main() {
 
     std::cout << "\n[5] Shuffle with Proof" << std::endl;
     ShuffleProof proof;
-    
+
     auto shuffleStart = std::chrono::high_resolution_clock::now();
     std::vector<Ciphertext> output = bg12.shuffle(key.pk, input, randomness, perm, proof);
     auto shuffleEnd = std::chrono::high_resolution_clock::now();
     auto shuffleTime = std::chrono::duration_cast<std::chrono::microseconds>(shuffleEnd - shuffleStart);
-    
+
     size_t proofSize = estimateProofSize(proof);
     std::cout << "    Shuffle completed" << std::endl;
     std::cout << "    Proof size: " << proofSize << " bytes" << std::endl;
@@ -70,7 +79,7 @@ int main() {
     bool valid = bg12.verify(key.pk, input, output, perm, proof);
     auto verifyEnd = std::chrono::high_resolution_clock::now();
     auto verifyTime = std::chrono::duration_cast<std::chrono::microseconds>(verifyEnd - verifyStart);
-    
+
     std::cout << "    Result: " << (valid ? "VALID" : "INVALID") << std::endl;
     std::cout << "    Time: " << verifyTime.count() << " us" << std::endl;
 
@@ -102,8 +111,7 @@ int main() {
         ShuffleProof single_proof;
         std::vector<Ciphertext> single_output = bg12_single.shuffle(key_single.pk, single_input, single_rand, single_perm, single_proof);
         bool single_valid = bg12_single.verify(key_single.pk, single_input, single_output, single_perm, single_proof);
-        std::cout << "    Single element shuffle: " << (single_valid ? "VALID" : "INVALID") << std::endl;
-        if (!single_valid) return 1;
+        all_ok &= check(single_valid, "single element shuffle verifies");
     }
 
     std::cout << "\n[9] Edge case: Modified proof fails verification" << std::endl;
@@ -111,11 +119,7 @@ int main() {
         ShuffleProof tampered_proof = proof;
         tampered_proof.z1[0] = tampered_proof.z1[0] + mpz_class(1);
         bool tampered_valid = bg12.verify(key.pk, input, output, perm, tampered_proof);
-        std::cout << "    Tampered proof verification: " << (!tampered_valid ? "REJECTED (expected)" : "ACCEPTED (BUG!)") << std::endl;
-        if (tampered_valid) {
-            std::cout << "    ERROR: Tampered proof should not validate!" << std::endl;
-            return 1;
-        }
+        all_ok &= check(!tampered_valid, "tampered proof is rejected");
     }
 
     std::cout << "\n[10] Edge case: Wrong input size fails" << std::endl;
@@ -124,11 +128,7 @@ int main() {
         wrong_size_input.push_back(input[0]);
         std::vector<Ciphertext> wrong_size_output = output;
         bool size_mismatch = bg12.verify(key.pk, wrong_size_input, wrong_size_output, perm, proof);
-        std::cout << "    Different sized vectors rejected: " << (!size_mismatch ? "YES (expected)" : "NO (BUG!)") << std::endl;
-        if (size_mismatch) {
-            std::cout << "    ERROR: Different sized inputs should not validate!" << std::endl;
-            return 1;
-        }
+        all_ok &= check(!size_mismatch, "mismatched-size vectors are rejected");
     }
 
     std::cout << "\n[11] Edge case: Constant-time comparison works" << std::endl;
@@ -138,12 +138,7 @@ int main() {
         mpz_class c(67890);
         bool same = BayerGrothShuffle::constantTimeEquals(a, b);
         bool diff = BayerGrothShuffle::constantTimeEquals(a, c);
-        std::cout << "    Equal values compare equal: " << (same ? "YES" : "NO") << std::endl;
-        std::cout << "    Different values compare different: " << (!diff ? "YES" : "NO") << std::endl;
-        if (!same || diff) {
-            std::cout << "    ERROR: constantTimeEquals not working correctly!" << std::endl;
-            return 1;
-        }
+        all_ok &= check(same && !diff, "constantTimeEquals distinguishes equal and different values");
     }
 
     auto end = std::chrono::high_resolution_clock::now();
@@ -165,5 +160,5 @@ int main() {
     std::cout << "  - Product-form verification" << std::endl;
     std::cout << "  - Zero-knowledge shuffle proof" << std::endl;
 
-    return (valid && decrypt_ok) ? 0 : 1;
+    return (valid && decrypt_ok && all_ok) ? 0 : 1;
 }

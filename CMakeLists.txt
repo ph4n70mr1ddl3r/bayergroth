@@ -12,8 +12,22 @@ if(BG12_ENABLE_WARNINGS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 find_package(OpenSSL REQUIRED)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(GMP REQUIRED IMPORTED_TARGET gmpxx gmp)
+
+# Prefer pkg-config for GMP (it locates the right libraries/flags), but fall
+# back to find_path/find_library so the build also works on systems without
+# a .pc file for GMP. Both paths expose the same PkgConfig::GMP target name.
+find_package(PkgConfig QUIET)
+if(PKG_CONFIG_FOUND)
+    pkg_check_modules(GMP QUIET IMPORTED_TARGET gmpxx gmp)
+endif()
+if(NOT TARGET PkgConfig::GMP)
+    find_path(GMP_INCLUDE_DIR gmpxx.h REQUIRED)
+    find_library(GMPXX_LIBRARY NAMES gmpxx REQUIRED)
+    find_library(GMP_LIBRARY NAMES gmp REQUIRED)
+    add_library(PkgConfig::GMP INTERFACE IMPORTED)
+    target_include_directories(PkgConfig::GMP INTERFACE ${GMP_INCLUDE_DIR})
+    target_link_libraries(PkgConfig::GMP INTERFACE ${GMPXX_LIBRARY} ${GMP_LIBRARY})
+endif()
 
 include(CTest)
 # GNUInstallDirs must be included before src/ and apps/ use

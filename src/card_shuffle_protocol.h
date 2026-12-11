@@ -60,7 +60,6 @@ public:
     bool cooperativeReveal(int position, Card& card);
     // Reveals every position; returns false if any card failed to reveal.
     bool revealAllCards();
-    void printDeckState() const;
 
 private:
     BayerGroth::BayerGrothShuffle shuffler;

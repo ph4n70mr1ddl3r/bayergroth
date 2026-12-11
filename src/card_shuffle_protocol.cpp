@@ -115,6 +115,9 @@ void TwoPlayerCardShuffle::setupDeck() {
     deckState.encryptedCards.clear();
     deckState.shuffleHistory.clear();
     deckState.currentPlayerIndex = 0;
+    // A fresh deck has not been shuffled or verified, so revealing must stay
+    // locked even if a previous deck was finally verified.
+    deckState.finalVerified = false;
 
     const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
 
@@ -391,13 +394,6 @@ bool TwoPlayerCardShuffle::revealAllCards() {
         std::cout << "WARNING: " << failures << " card(s) could not be revealed" << std::endl;
     }
     return failures == 0;
-}
-
-void TwoPlayerCardShuffle::printDeckState() const {
-    std::cout << "\n=== Current Deck State ===" << std::endl;
-    std::cout << "Number of encrypted cards: " << deckState.encryptedCards.size() << std::endl;
-    std::cout << "Number of shuffle rounds: " << deckState.shuffleHistory.size() << std::endl;
-    std::cout << "Current player: " << (deckState.currentPlayerIndex == 0 ? player1.name : player2.name) << std::endl;
 }
 
 bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair& keyPair1, const BayerGroth::KeyPair& keyPair2) {

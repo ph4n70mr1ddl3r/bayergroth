@@ -34,7 +34,6 @@ int main() {
             }
         }
         ok &= check(ok, "getSecureRandom(pk.q) always in [0, q)");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(pk.q) range check" << std::endl;
         all_ok &= ok;
     }
 
@@ -51,7 +50,6 @@ int main() {
             }
         }
         ok &= check(ok, "getSecureRandom(2) always in [0, 2)");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(2) range check" << std::endl;
         all_ok &= ok;
     }
 
@@ -68,7 +66,6 @@ int main() {
             }
         }
         ok &= check(ok, "getSecureRandom(100) always in [0, 100)");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(100) range check" << std::endl;
         all_ok &= ok;
     }
 
@@ -83,13 +80,12 @@ int main() {
         // Check that all three values were generated (non-zero probability)
         ok = counts[0] > 0 && counts[1] > 0 && counts[2] > 0;
         if (!ok) {
-            std::cout << "  FAIL: getSecureRandom(3) only generated " 
+            std::cout << "  FAIL: getSecureRandom(3) only generated "
                       << (counts[0] > 0 ? "0" : "")
                       << (counts[1] > 0 ? ", 1" : "")
                       << (counts[2] > 0 ? ", 2" : "") << " values" << std::endl;
         }
         ok &= check(ok, "getSecureRandom(3) generates all values in [0, 3)");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(3) value coverage" << std::endl;
         all_ok &= ok;
     }
 
@@ -110,7 +106,6 @@ int main() {
             std::cout << " values" << std::endl;
         }
         ok &= check(ok, "getSecureRandom(5) generates all values in [0, 5)");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(5) value coverage" << std::endl;
         all_ok &= ok;
     }
 
@@ -131,7 +126,6 @@ int main() {
             std::cout << " values" << std::endl;
         }
         ok &= check(ok, "getSecureRandom(7) generates all values in [0, 7)");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(7) value coverage" << std::endl;
         all_ok &= ok;
     }
 

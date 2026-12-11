@@ -61,6 +61,25 @@ int main() {
                     "cooperativeReveal re-locks after a new shuffle");
     }
 
+    // Re-running setupDeck() deals a fresh deck under the same joint key; the
+    // previous deck's final verification must not carry over to it.
+    {
+        TwoPlayerCardShuffle proto(256);
+        proto.initializePlayers("Alice", "Bob");
+        proto.setupDeck();
+        proto.player1Shuffle();
+        ok &= check(proto.player2VerifyAndShuffle(),
+                    "player2VerifyAndShuffle succeeds (re-setup scenario)");
+        ok &= check(proto.player1Verify(), "player1Verify succeeds before re-setup");
+        Card card;
+        ok &= check(proto.cooperativeReveal(0, card),
+                    "cooperativeReveal succeeds after verification");
+        proto.setupDeck();
+        Card card2;
+        ok &= check(!proto.cooperativeReveal(0, card2),
+                    "cooperativeReveal re-locks after setupDeck deals a fresh deck");
+    }
+
     std::cout << (ok ? "All reveal/final-verification gating tests passed"
                      : "Reveal/final-verification gating tests FAILED")
               << std::endl;

@@ -1,0 +1,73 @@
+#include "bayer_groth_shuffle.h"
+#include <iostream>
+#include <stdexcept>
+
+using namespace BayerGroth;
+
+namespace {
+
+bool check(bool condition, const char* message) {
+    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
+    return condition;
+}
+
+template <typename F>
+bool throwsInvalidArgument(F&& f) {
+    try {
+        f();
+    } catch (const std::invalid_argument&) {
+        return true;
+    } catch (...) {
+        return false;
+    }
+    return false;
+}
+
+} // namespace
+
+int main() {
+    BayerGrothShuffle shuffler(256);
+    const KeyPair key = shuffler.generateKeyPair();
+    const PublicKey& pk = key.pk;
+    const Ciphertext ct = shuffler.encrypt(pk, mpz_class(5));
+
+    bool ok = true;
+
+    // encrypt accepts exactly [1, p): the boundaries just inside work, and
+    // just outside (0, p, negative) throw instead of silently wrapping.
+    ok &= check(throwsInvalidArgument([&] { (void)shuffler.encrypt(pk, mpz_class(0)); }),
+                "encrypt rejects message 0");
+    ok &= check(throwsInvalidArgument([&] { (void)shuffler.encrypt(pk, mpz_class(-1)); }),
+                "encrypt rejects negative message");
+    ok &= check(throwsInvalidArgument([&] { (void)shuffler.encrypt(pk, pk.p); }),
+                "encrypt rejects message p");
+    ok &= check(throwsInvalidArgument([&] { (void)shuffler.encrypt(pk, pk.p + 1); }),
+                "encrypt rejects message p + 1");
+    {
+        const Ciphertext lo = shuffler.encrypt(pk, mpz_class(1));
+        ok &= check(shuffler.decrypt(pk, key.sk, lo) == mpz_class(1),
+                    "encrypt/decrypt round-trips message 1 (lower boundary)");
+    }
+    {
+        const Ciphertext hi = shuffler.encrypt(pk, pk.p - 1);
+        ok &= check(shuffler.decrypt(pk, key.sk, hi) == pk.p - 1,
+                    "encrypt/decrypt round-trips message p - 1 (upper boundary)");
+    }
+
+    // decrypt rejects secret keys outside [1, q): 0 and negative keys would
+    // otherwise decrypt to b itself (the ciphertext hides nothing then).
+    ok &= check(throwsInvalidArgument([&] { (void)shuffler.decrypt(pk, mpz_class(0), ct); }),
+                "decrypt rejects secret key 0");
+    ok &= check(throwsInvalidArgument([&] { (void)shuffler.decrypt(pk, mpz_class(-3), ct); }),
+                "decrypt rejects negative secret key");
+    ok &= check(throwsInvalidArgument([&] { (void)shuffler.decrypt(pk, pk.q, ct); }),
+                "decrypt rejects secret key q");
+    // The largest valid secret key still decrypts correctly.
+    ok &= check(shuffler.decrypt(pk, key.sk, ct) == mpz_class(5),
+                "honest decrypt still succeeds");
+
+    std::cout << (ok ? "All encrypt/decrypt domain tests passed"
+                     : "Encrypt/decrypt domain tests FAILED")
+              << std::endl;
+    return ok ? 0 : 1;
+}
