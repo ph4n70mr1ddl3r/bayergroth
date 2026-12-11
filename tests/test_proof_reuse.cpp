@@ -28,7 +28,7 @@ void runShuffle(BayerGrothShuffle& bg12, const PublicKey& pk,
     }
     std::vector<Ciphertext> output =
         bg12.shuffle(pk, input, randomness, permutation, proof);
-    verified = bg12.verify(pk, input, output, proof);
+    verified = bg12.verify(pk, input, output, permutation, proof);
 }
 
 } // namespace
@@ -36,7 +36,6 @@ void runShuffle(BayerGrothShuffle& bg12, const PublicKey& pk,
 int main() {
     std::mt19937_64 rng(20261216);
     BayerGrothShuffle bg12(256);
-    bg12.setRandomGenerator(rng);
 
     const KeyPair key = bg12.generateKeyPair();
     const PublicKey& pk = key.pk;

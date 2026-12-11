@@ -30,3 +30,10 @@ install(TARGETS bg12_core
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     INCLUDES DESTINATION include
 )
+
+install(FILES
+    bayer_groth_shuffle.h
+    card_shuffle_protocol.h
+    crypto_utils.h
+    DESTINATION include
+)

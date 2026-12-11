@@ -1,153 +1,155 @@
 # Bayer-Groth 2012 Shuffle Protocol
 
-A C++ implementation of the Bayer-Groth 2012 shuffle protocol, a zero-knowledge proof scheme for verifiable shuffles of ElGamal ciphertexts.
+A C++17 implementation of the Bayer-Groth shuffle ([Bayer & Groth, EUROCRYPT
+2012](https://eprint.iacr.org/2012/064)): a zero-knowledge proof that a list of
+ElGamal ciphertexts is a re-encrypted permutation of another list, without
+revealing the permutation.
 
 ## Overview
 
-This library implements a **verifiable shuffle** using the Bayer-Groth 2012 protocol, which provides cryptographic proof that a shuffled output is a valid permutation of the input without revealing the permutation itself.
+- **Shuffle proof**: `shuffle()` produces a proof that the output is a
+  re-encrypted permutation of the input; `verify()` checks it against an
+  explicit permutation claim supplied by the verifier.
+- **The permutation is not part of the proof.** Publishing it would reveal
+  exactly what the shuffle hides, so the proof carries only the commitment
+  matrices (`A`, `B`, `D`), the challenge-response values (`z1`..`z10`, `t`,
+  `u`, `d`), and nothing about the permutation. The verifier passes the
+  permutation it wants checked to `verify()`.
+- **Two-player demo**: `apps/main.cpp` and `src/card_shuffle_protocol.{h,cpp}`
+  implement a joint-key card shuffle. Both players shuffle with proofs, each
+  verifies the other, and cards are revealed only by combining decryption
+  shares (`a^sk1` and `a^sk2`) — neither player alone knows the order.
+- **Fiat-Shamir challenge**: SHA-512 over a domain-separated, length-framed
+  transcript of the public key, commitments, permutation claim, and both
+  ciphertext lists, reduced modulo `q`.
 
-### Key Features
+## Security properties and limitations
 
-- **Zero-Knowledge Proofs**: Shuffle proofs do not reveal the permutation
-- **ElGamal Encryption**: Standard cryptographic primitives for ciphertexts
-- **Secure Memory Handling**: Sensitive data is securely cleared after use
-- **Constant-Time Comparisons**: Protection against timing attacks
+Provided:
 
-### Application
+- Shuffle correctness: a verified proof shows the output is a re-encrypted
+  permutation of the input under the claimed permutation.
+- Public verifiability: anyone with the public key and the permutation claim
+  can verify.
+- Binding: tampering with commitments, responses, ciphertexts, or the
+  permutation claim is rejected (covered by the test suite).
 
-The included demo application implements a **two-player card shuffling protocol** where:
-1. Both players generate independent key pairs with compatible parameters
-2. Cards are encrypted and shuffled by Player 1 with a zero-knowledge proof
-3. Player 2 verifies the shuffle, re-encrypts with their key, and shuffles again
-4. Cards are revealed cooperatively using threshold decryption
-5. **Neither player alone can know the card order**
+Limitations — read before relying on this:
 
-## Security Properties
-
-### What This Protocol Provides
-
-- **Shuffle Correctness**: The verifier can confirm the output is a valid shuffled version of the input
-- **Perfect Hiding**: The shuffle reveals no information about the permutation
-- **Public Verifiability**: Anyone with the public key can verify the shuffle proof
-
-### Security Parameters
-
-| Parameter | Description |
-|-----------|-------------|
-| 256-bit | Minimum recommended for legacy compatibility |
-| 384-bit | Recommended for general use |
-| 512-bit | For high-security applications |
-
-The security parameter determines the size of the cryptographic primes (p, q) used in key generation.
-
-### Limitations
-
-- **Not for Production**: This implementation is for educational and research purposes
-- **No Formal Audit**: Has not undergone formal cryptographic audit
-- **Side Channels**: May not be fully hardened against all side-channel attacks
-- **Constant-Time**: Some operations may not be constant-time on all platforms
+- **Educational/research code, not audited and not for production use.**
+- The proof as implemented is a *verifier-supplied permutation* check: it
+  shows the output matches the claimed permutation, which is the right shape
+  for the two-player protocol (each player verifies the other's claimed
+  shuffle). It is not a drop-in replacement for the paper's fully
+  permutation-hiding public-coin protocol.
+- Randomness comes from OpenSSL `RAND_bytes` (with a `/dev/urandom`
+  fallback); the `std::mt19937_64` objects at call sites only draw
+  permutations, where determinism/recordability is a feature.
+- Modular helpers normalize into `[0, mod)`; `modExp`/`modAdd`/`modSub`/
+  `modMul` return `0` for a non-positive modulus instead of trapping.
 
 ## Building
 
-### Prerequisites
-
-- C++17 compiler
-- CMake 3.16+
-- OpenSSL
-- GMP (GNU Multiple Precision Arithmetic Library)
-
-### Build Instructions
+Prerequisites: CMake 3.16+, a C++17 compiler, OpenSSL (libcrypto headers),
+GMP (including the C++ bindings, `gmpxx`), and pkg-config.
 
 ```bash
-mkdir build && cd build
-cmake ..
-make
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build
+./build/apps/bg12_card_shuffle
 ```
 
-### Running Tests
+Use an out-of-source build directory (`-B build`) so build artifacts never
+land in the source tree.
+
+### Using it as a library
+
+Install, then consume via CMake:
 
 ```bash
-ctest
+cmake --install build
 ```
 
-### Running Demo
-
-```bash
-./bg12_card_shuffle
+```cmake
+find_package(BayerGrothShuffle REQUIRED)
+target_link_libraries(my_app PRIVATE BayerGroth::bg12_core)
 ```
 
-## Usage Example
+## Usage
 
 ```cpp
 #include "bayer_groth_shuffle.h"
 
 using namespace BayerGroth;
 
-// Generate key pair
-BayerGrothShuffle shuffler(256);
-KeyPair keyPair = shuffler.generateKeyPair();
+BayerGrothShuffle shuffler(256);              // security parameter in bits
+KeyPair key = shuffler.generateKeyPair();
 
-// Encrypt messages
-std::vector<Ciphertext> input;
-input.push_back(shuffler.encrypt(keyPair.pk, mpz_class(42)));
+std::vector<Ciphertext> input = {shuffler.encrypt(key.pk, mpz_class(42))};
+std::vector<mpz_class> randomness = {shuffler.generateRandomNumber(key.pk.q)};
+std::vector<size_t> permutation = {0};
 
-// Shuffle with proof
 ShuffleProof proof;
-std::vector<size_t> perm = {0}; // Permutation for single element
-std::vector<mpz_class> rand = {shuffler.generateRandomNumber(keyPair.pk.q)};
-auto output = shuffler.shuffle(keyPair.pk, input, rand, perm, proof);
+auto output = shuffler.shuffle(key.pk, input, randomness, permutation, proof);
 
-// Verify
-bool valid = shuffler.verify(keyPair.pk, input, output, proof);
+// The verifier states which permutation it is checking; the proof itself
+// does not contain it.
+bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
 ```
 
-## API Reference
+## API
 
-### BayerGrothShuffle Class
+`BayerGrothShuffle(securityParam = 256)` — security parameter in bits,
+256..4096. All randomness is drawn from the OS CSPRNG via
+`getSecureRandom()`; there is no seedable member RNG to misuse.
 
-- `generateKeyPair()`: Creates a new ElGamal key pair
-- `encrypt(pk, message)`: Encrypts a message with the public key
-- `decrypt(pk, sk, ct)`: Decrypts a ciphertext with the secret key
-- `shuffle(pk, input, randomness, permutation, proof)`: Performs a verifiable shuffle
-- `verify(pk, input, output, proof)`: Verifies a shuffle proof
+- `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
+  `h = g^sk`)
+- `encrypt(pk, message)` / `decrypt(pk, sk, ct)` / `reEncrypt(pk, ct, r)`
+- `shuffle(pk, input, randomness, permutation, proof)` → output ciphertexts;
+  fills `proof` (which does not contain the permutation)
+- `verify(pk, input, output, permutation, proof)` → `bool`
+- `computeChallenge(pk, input, output, permutation, proof)` → Fiat-Shamir
+  challenge (also used by tests that forge proofs from scratch)
+- Static helpers: `modExp`, `modAdd`, `modSub`, `modMul`, `modInv`, `modDiv`,
+  `getSecureRandom(limit)`, `generatePermutation(n, rng)`,
+  `constantTimeEquals(...)`
+- Free helpers: `estimateProofSize(proof)`, `estimateCiphertextSize(ct)`
+  (serialized byte sizes)
 
-### Key Structures
+`PublicKey { g, h, q, p }`, `KeyPair { pk, sk }` (move-only; secret keys are
+securely cleared on destruction paths that own them),
+`Ciphertext { a, b }`, `ShuffleProof { A, B, D, z1..z10, t, u, d }`.
 
-- `PublicKey`: Contains ElGamal parameters (g, h, q, p)
-- `KeyPair`: Public key + secret key
-- `Ciphertext`: Pair (a, b) representing encrypted message
-- `ShuffleProof`: Zero-knowledge proof of shuffle correctness
-
-## File Structure
+## File structure
 
 ```
 bayergroth/
-├── CMakeLists.txt
-├── README.md
-├── .clang-format
+├── CMakeLists.txt                  # root build, package config, install
+├── cmake/
+│   └── BayerGrothShuffleConfig.cmake.in
 ├── src/
-│   ├── CMakeLists.txt
-│   ├── bayer_groth_shuffle.h
-│   ├── bayer_groth_shuffle.cpp
-│   ├── card_shuffle_protocol.h
-│   ├── card_shuffle_protocol.cpp
-│   ├── crypto_utils.h
-│   └── crypto_utils.cpp
+│   ├── CMakeLists.txt              # bg12_core library
+│   ├── bayer_groth_shuffle.{h,cpp} # protocol: keys, shuffle, verify
+│   ├── card_shuffle_protocol.{h,cpp} # two-player card protocol + demo logic
+│   └── crypto_utils.{h,cpp}        # CSPRNG bytes, secure clearing
 ├── apps/
 │   ├── CMakeLists.txt
-│   └── main.cpp
-├── tests/
-│   ├── CMakeLists.txt
-│   └── test_bg12.cpp
-└── cmake/
-    └── BayerGrothShuffleConfig.cmake.in
+│   └── main.cpp                    # bg12_card_shuffle demo
+└── tests/
+    ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
+    └── test_*.cpp                  # 22 regression/security tests
 ```
 
 ## References
 
-- Bayer, S., & Groth, J. (2012). Efficient Zero-Knowledge Argument for the Correctness of a Shuffle. EUROCRYPT 2012.
-- ElGamal, T. (1985). A Public Key Cryptosystem and a Signature Scheme Based on Discrete Logarithms. IEEE Transactions on Information Theory.
+- Bayer, S., & Groth, J. (2012). *Efficient Zero-Knowledge Argument for the
+  Correctness of a Shuffle.* EUROCRYPT 2012.
+- ElGamal, T. (1985). *A Public Key Cryptosystem and a Signature Scheme Based
+  on Discrete Logarithms.* IEEE Transactions on Information Theory.
 
 ## License
 
-See repository license file.
+No license file is present in this repository yet; all rights reserved by the
+authors until one is added.

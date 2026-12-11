@@ -10,11 +10,12 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(GMP REQUIRED IMPORTED_TARGET gmpxx gmp)
 
 include(CTest)
-enable_testing()
 
 add_subdirectory(src)
 add_subdirectory(apps)
-add_subdirectory(tests)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
 
 include(GNUInstallDirs)
 install(EXPORT bg12_targets
@@ -40,17 +41,7 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/BayerGrothShuffle
 )
 
-function(print_status MESSAGE)
-    message(STATUS "${MESSAGE}")
-endfunction()
-
-print_status("=== Bayer-Groth 2012 Shuffle Protocol ===")
-print_status("Build configuration:")
-print_status("  C++ Standard: ${CMAKE_CXX_STANDARD}")
-print_status("  OpenSSL: ${OPENSSL_VERSION}")
-print_status("  GMP: ${GMP_VERSION}")
-print_status("")
-print_status("Executables:")
-print_status("  bg12_card_shuffle - Two-player card shuffle demo")
-print_status("  bg12_test - Full protocol test")
-print_status("")
+message(STATUS "=== Bayer-Groth 2012 Shuffle Protocol ===")
+message(STATUS "  C++ Standard: ${CMAKE_CXX_STANDARD}")
+message(STATUS "  OpenSSL: ${OPENSSL_VERSION}")
+message(STATUS "  GMP: ${GMP_VERSION}")

@@ -17,12 +17,13 @@ bool check(bool condition, const char* message) {
 int main() {
     std::mt19937_64 rng(20261130);
     BayerGrothShuffle shuffler(256);
-    shuffler.setRandomGenerator(rng);
 
     const KeyPair key = shuffler.generateKeyPair();
     const PublicKey& pk = key.pk;
 
     std::cout << "Testing getSecureRandom uniformity via rejection sampling..." << std::endl;
+
+    bool all_ok = true;
 
     // Test with small limits to verify rejection sampling works correctly
     // The key property: max_valid + 1 must be a multiple of limit
@@ -49,11 +50,11 @@ int main() {
         ok &= check(counts[0] >= 800 && counts[0] <= 1200, "value 0 count in reasonable range");
         ok &= check(counts[1] >= 800 && counts[1] <= 1200, "value 1 count in reasonable range");
         ok &= check(counts[2] >= 800 && counts[2] <= 1200, "value 2 count in reasonable range");
-        ok &= check(counts[2] >= 800 && counts[2] <= 1200, "value 2 count in reasonable range");
         ok &= check(shuffler.getSecureRandom(mpz_class(3)) >= mpz_class(0) &&
                     shuffler.getSecureRandom(mpz_class(3)) < mpz_class(3),
                     "getSecureRandom(3) always in [0, 3)");
         std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(3) uniformity and range" << std::endl;
+        all_ok &= ok;
     }
 
     // Test 2: limit = 2
@@ -72,6 +73,7 @@ int main() {
                     shuffler.getSecureRandom(mpz_class(2)) <= mpz_class(1),
                     "getSecureRandom(2) always in [0, 2)");
         std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(2) uniformity and range" << std::endl;
+        all_ok &= ok;
     }
 
     // Test 3: limit = 100
@@ -95,6 +97,7 @@ int main() {
         }
         ok &= check(!all_same, "getSecureRandom(100) generates multiple different values");
         std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(100) range and variety" << std::endl;
+        all_ok &= ok;
     }
 
     // Test 4: limit = pk.q (the standard case with the actual key's q)
@@ -111,8 +114,9 @@ int main() {
         }
         ok &= check(ok, "getSecureRandom(pk.q) always in [0, q)");
         std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(pk.q) range check" << std::endl;
+        all_ok &= ok;
     }
 
-    std::cout << "\nAll getSecureRandom uniformity tests completed." << std::endl;
-    return 0;
+    std::cout << (all_ok ? "\nAll getSecureRandom uniformity tests passed." : "\nSome getSecureRandom uniformity tests FAILED.") << std::endl;
+    return all_ok ? 0 : 1;
 }

@@ -31,11 +31,13 @@ struct Ciphertext {
     mpz_class b;
 };
 
+// A shuffle proof intentionally does NOT carry the permutation: publishing
+// it would reveal exactly what the shuffle is meant to hide. The verifier
+// supplies the permutation it wants checked (verify() takes it explicitly).
 struct ShuffleProof {
     std::vector<std::vector<mpz_class>> A;
     std::vector<std::vector<mpz_class>> B;
     std::vector<std::vector<mpz_class>> D;
-    std::vector<size_t> permutation;
     std::vector<mpz_class> z1;
     std::vector<mpz_class> z2;
     std::vector<mpz_class> z3;
@@ -62,8 +64,6 @@ public:
     explicit BayerGrothShuffle(int securityParam = 256);
     ~BayerGrothShuffle() noexcept;
 
-    void setRandomGenerator(std::mt19937_64 rng) noexcept;
-
     [[nodiscard]] KeyPair generateKeyPair() noexcept(false);
     [[nodiscard]] Ciphertext encrypt(const PublicKey& pk, const mpz_class& message) noexcept(false);
     [[nodiscard]] Ciphertext reEncrypt(const PublicKey& pk, const Ciphertext& ct, const mpz_class& r) noexcept(false);
@@ -80,12 +80,14 @@ public:
         const PublicKey& pk,
         const std::vector<Ciphertext>& input,
         const std::vector<Ciphertext>& output,
+        const std::vector<size_t>& permutation,
         const ShuffleProof& proof) const noexcept;
 
     [[nodiscard]] mpz_class computeChallenge(
         const PublicKey& pk,
         const std::vector<Ciphertext>& input,
         const std::vector<Ciphertext>& output,
+        const std::vector<size_t>& permutation,
         const ShuffleProof& proof) const;
 
     [[nodiscard]] static mpz_class modExp(const mpz_class& base, const mpz_class& exp, const mpz_class& mod) noexcept;
@@ -104,11 +106,9 @@ public:
 
 private:
     int securityParam;
-    PublicKey currentPk;
-    std::mt19937_64 rng;
     std::vector<std::vector<mpz_class>> S_matrix;
 
-    [[nodiscard]] mpz_class getRandomExponent();
+    [[nodiscard]] static mpz_class getRandomExponent(const mpz_class& q);
 
     void generateCommitments(
         const PublicKey& pk,
@@ -127,6 +127,7 @@ private:
         const PublicKey& pk,
         const std::vector<Ciphertext>& input,
         const std::vector<Ciphertext>& output,
+        const std::vector<size_t>& permutation,
         const ShuffleProof& proof,
         const mpz_class& challenge) const;
 

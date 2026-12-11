@@ -1,32 +1,35 @@
-# Compiled object files
-*.o
-*.obj
-*.exe
-*.dll
-*.so
-*.dylib
-
-# Executables
-test_bg12
-test
-debug
-debug_bg12
-debug_main
-minimal
-minimal_shuffle
-shuffle_test
-verify_math
-test_gmp
-test_shuffle
+# CMake / CTest build artifacts (in-source builds leave these in the tree)
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+DartConfiguration.tcl
+Makefile
+compile_commands.json
+Testing/
+BayerGrothShuffleConfig.cmake
+BayerGrothShuffleConfigVersion.cmake
+BayerGrothShuffleTargets.cmake
 
 # Build directories
-build/
+/build/
+*/CMakeFiles/
 obj/
 
-# GMP build artifacts
+# Compiled objects and libraries
+*.o
+*.obj
 *.lo
 *.la
+*.a
+*.so
+*.dylib
+*.dll
+.exe
 .libs/
+
+# Downloaded dependency packages (dpkg-deb extracts, installer bundles)
+*.deb
 
 # Editor/IDE
 .vscode/
@@ -34,6 +37,7 @@ obj/
 *.swp
 *.swo
 *~
+.cache/
 
 # OS
 .DS_Store
@@ -43,5 +47,4 @@ Thumbs.db
 *.tmp
 *.log
 core
-
-.cache/
+.commandcode/

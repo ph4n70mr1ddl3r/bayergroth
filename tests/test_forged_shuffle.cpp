@@ -22,10 +22,11 @@ ShuffleProof forgeProof(BayerGrothShuffle& shuffler,
 
     for (int attempt = 0; attempt < 100; ++attempt) {
         ShuffleProof proof;
-        proof.permutation.resize(n);
-        for (size_t i = 0; i < n; ++i) {
-            proof.permutation[i] = i;
-        }
+        const std::vector<size_t> identityPerm = [&] {
+            std::vector<size_t> id(n);
+            for (size_t i = 0; i < n; ++i) id[i] = i;
+            return id;
+        }();
         proof.A.assign(n, std::vector<mpz_class>(n));
         proof.B.assign(n, std::vector<mpz_class>(n));
         proof.D.assign(n, std::vector<mpz_class>(n));
@@ -41,7 +42,7 @@ ShuffleProof forgeProof(BayerGrothShuffle& shuffler,
             }
         }
 
-        const mpz_class challenge = shuffler.computeChallenge(pk, input, output, proof);
+        const mpz_class challenge = shuffler.computeChallenge(pk, input, output, identityPerm, proof);
         if (challenge == 0 || challenge == 1) {
             continue;
         }
@@ -98,7 +99,6 @@ ShuffleProof forgeProof(BayerGrothShuffle& shuffler,
 int main() {
     std::mt19937_64 rng(20261130);
     BayerGrothShuffle shuffler(256);
-    shuffler.setRandomGenerator(rng);
 
     const KeyPair key = shuffler.generateKeyPair();
 
@@ -118,7 +118,7 @@ int main() {
         shuffler.shuffle(key.pk, input, randomness, permutation, honestProof);
 
     bool ok = true;
-    ok &= check(shuffler.verify(key.pk, input, honestOutput, honestProof),
+    ok &= check(shuffler.verify(key.pk, input, honestOutput, permutation, honestProof),
                 "honest shuffle proof is accepted");
 
     std::vector<Ciphertext> forgedOutput;
@@ -127,7 +127,7 @@ int main() {
     }
 
     const ShuffleProof forged = forgeProof(shuffler, key.pk, input, forgedOutput);
-    ok &= check(!shuffler.verify(key.pk, input, forgedOutput, forged),
+    ok &= check(!shuffler.verify(key.pk, input, forgedOutput, std::vector<size_t>{0, 1, 2}, forged),
                 "forged proof for an output that is not a shuffle is rejected");
 
     std::cout << (ok ? "All forged-proof tests passed" : "Forged-proof tests FAILED")

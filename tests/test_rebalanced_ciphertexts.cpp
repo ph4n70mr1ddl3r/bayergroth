@@ -25,7 +25,6 @@ mpz_class pickFactor(const PublicKey& pk, BayerGrothShuffle& shuffler) {
 int main() {
     std::mt19937_64 rng(20261130);
     BayerGrothShuffle shuffler(256);
-    shuffler.setRandomGenerator(rng);
 
     const KeyPair key = shuffler.generateKeyPair();
     const PublicKey& pk = key.pk;
@@ -47,7 +46,7 @@ int main() {
         shuffler.shuffle(pk, input, randomness, permutation, honestProof);
 
     bool ok = true;
-    ok &= check(shuffler.verify(pk, input, honestOutput, honestProof),
+    ok &= check(shuffler.verify(pk, input, honestOutput, permutation, honestProof),
                 "honest shuffle proof is accepted");
 
     // Rebalance the b components by k and k^-1. The products of both the a and
@@ -66,10 +65,7 @@ int main() {
     rebalanced[2].b = input[2].b;
 
     ShuffleProof proof;
-    proof.permutation.resize(n);
-    for (size_t i = 0; i < n; ++i) {
-        proof.permutation[i] = i;
-    }
+    const std::vector<size_t> identityPerm = {0, 1, 2};
     proof.A.assign(n, std::vector<mpz_class>(n));
     proof.B.assign(n, std::vector<mpz_class>(n));
     proof.D.assign(n, std::vector<mpz_class>(n));
@@ -86,7 +82,7 @@ int main() {
     }
 
     const mpz_class challenge =
-        shuffler.computeChallenge(pk, input, rebalanced, proof);
+        shuffler.computeChallenge(pk, input, rebalanced, identityPerm, proof);
 
     std::vector<mpz_class> rowSum(n, mpz_class(0));
     std::vector<mpz_class> colSum(n, mpz_class(0));
@@ -134,7 +130,7 @@ int main() {
         proof.d = BayerGrothShuffle::modMul(proof.d, proof.D[i][i], pk.p);
     }
 
-    ok &= check(!shuffler.verify(pk, input, rebalanced, proof),
+    ok &= check(!shuffler.verify(pk, input, rebalanced, identityPerm, proof),
                 "product-preserving ciphertext rebalancing is rejected");
 
     std::cout << (ok ? "All rebalanced-ciphertext tests passed"

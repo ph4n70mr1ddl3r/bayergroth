@@ -30,6 +30,8 @@ struct Player {
 struct ShuffleRound {
     int playerIndex;
     BayerGroth::ShuffleProof proof;
+    // The shuffler's own permutation, kept locally (never inside the proof)
+    // so the other player can verify against the claimed permutation.
     std::vector<size_t> permutation;
     std::vector<BayerGroth::Ciphertext> inputCards;
     std::vector<BayerGroth::Ciphertext> outputCards;
@@ -61,9 +63,7 @@ private:
     Player player2;
     DeckState deckState;
 
-    [[nodiscard]] BayerGroth::Ciphertext encryptCard(const BayerGroth::PublicKey& pk, const Card& card, std::mt19937_64& rng);
-    [[nodiscard]] Card decryptCard(const BayerGroth::KeyPair& keyPair, const BayerGroth::Ciphertext& ct);
-    [[nodiscard]] bool verifyShuffle(const BayerGroth::PublicKey& pk, const std::vector<BayerGroth::Ciphertext>& input, const std::vector<BayerGroth::Ciphertext>& output, const BayerGroth::ShuffleProof& proof);
+    [[nodiscard]] BayerGroth::Ciphertext encryptCard(const BayerGroth::PublicKey& pk, const Card& card);
     [[nodiscard]] bool verifyKeyCompatibility(const BayerGroth::KeyPair& keyPair1, const BayerGroth::KeyPair& keyPair2);
 };
 

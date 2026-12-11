@@ -13,7 +13,6 @@ bool check(bool condition, const char* message) {
 int main() {
     std::mt19937_64 rng(20261130);
     BayerGrothShuffle bg12(256);
-    bg12.setRandomGenerator(rng);
 
     const KeyPair key = bg12.generateKeyPair();
     const PublicKey& pk = key.pk;
@@ -40,7 +39,7 @@ int main() {
         "z5[0] != z6[0] - column binding is enforced");
 
 // For honest proofs, verification should still pass
-    ok &= check(bg12.verify(pk, input, output, proof),
+    ok &= check(bg12.verify(pk, input, output, permutation, proof),
         "honest proof verification passes despite z5 != z6");
 
 // Check that the column binding is actually enforced by creating a proof

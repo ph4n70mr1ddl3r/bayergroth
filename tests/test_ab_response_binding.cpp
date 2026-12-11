@@ -38,7 +38,6 @@ ShuffleProof buildProof(BayerGrothShuffle& shuffler,
     const mpz_class& q = pk.q;
 
     ShuffleProof proof;
-    proof.permutation = perm;
     proof.A.assign(n, std::vector<mpz_class>(n));
     proof.B.assign(n, std::vector<mpz_class>(n));
     proof.D.assign(n, std::vector<mpz_class>(n));
@@ -51,7 +50,7 @@ ShuffleProof buildProof(BayerGrothShuffle& shuffler,
         }
     }
 
-    const mpz_class challenge = shuffler.computeChallenge(pk, input, output, proof);
+    const mpz_class challenge = shuffler.computeChallenge(pk, input, output, perm, proof);
 
     std::vector<mpz_class> rowSumA(n, mpz_class(0)), colSumA(n, mpz_class(0));
     std::vector<mpz_class> rowSumB(n, mpz_class(0)), colSumB(n, mpz_class(0));
@@ -116,7 +115,6 @@ ShuffleProof buildProof(BayerGrothShuffle& shuffler,
 int main() {
     std::mt19937_64 rng(20261208);
     BayerGrothShuffle shuffler(256);
-    shuffler.setRandomGenerator(rng);
 
     const KeyPair key = shuffler.generateKeyPair();
     const PublicKey& pk = key.pk;
@@ -158,7 +156,7 @@ int main() {
     {
         const ShuffleProof honest = buildProof(
             shuffler, pk, input, output, perm, inputRand, outputRand, SA, SA);
-        ok &= check(shuffler.verify(pk, input, output, honest),
+        ok &= check(shuffler.verify(pk, input, output, perm, honest),
                     "proof with A/B bound to the same exponent matrix is accepted");
     }
 
@@ -179,7 +177,7 @@ int main() {
                     "setup: forged proof decouples z6 (B col) from z7 (A col)");
         ok &= check(forged.z9 != forged.z10,
                     "setup: forged proof decouples z10 (B total) from z9 (A total)");
-        ok &= check(!shuffler.verify(pk, input, output, forged),
+        ok &= check(!shuffler.verify(pk, input, output, perm, forged),
                     "proof with A/B committed to different exponent matrices is rejected");
     }
 

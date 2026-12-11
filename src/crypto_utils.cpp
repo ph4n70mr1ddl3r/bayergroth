@@ -1,5 +1,6 @@
 #include "crypto_utils.h"
 #include <stdexcept>
+#include <limits>
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
 #include <cstdio>
@@ -8,19 +9,39 @@
 void getRandomBytesFromDevice(unsigned char* buffer, size_t size) {
     if (size == 0 || !buffer) return;
 
-    int result = RAND_bytes(buffer, size);
-
-    if (result != 1) {
-        FILE* f = fopen("/dev/urandom", "rb");
-        if (!f) {
-            throw std::runtime_error("Failed to open /dev/urandom and OpenSSL RAND_bytes failed");
+    // RAND_bytes takes an int length; fill in bounded chunks so a huge
+    // request cannot overflow it.
+    size_t remaining = size;
+    unsigned char* ptr = buffer;
+    while (remaining > 0) {
+        const int chunk = static_cast<int>(
+            remaining > static_cast<size_t>(std::numeric_limits<int>::max())
+                ? static_cast<size_t>(std::numeric_limits<int>::max())
+                : remaining);
+        if (RAND_bytes(ptr, chunk) != 1) {
+            break;
         }
-        size_t read_count = fread(buffer, 1, size, f);
-        fclose(f);
-        if (read_count != size) {
+        ptr += chunk;
+        remaining -= static_cast<size_t>(chunk);
+    }
+    if (remaining == 0) return;
+
+    // Fallback: read any still-missing tail from /dev/urandom. fread() may
+    // return short reads, so loop until the buffer is full.
+    FILE* f = fopen("/dev/urandom", "rb");
+    if (!f) {
+        throw std::runtime_error("Failed to open /dev/urandom and OpenSSL RAND_bytes failed");
+    }
+    size_t got = 0;
+    while (got < remaining) {
+        const size_t n = fread(ptr + got, 1, remaining - got, f);
+        if (n == 0) {
+            fclose(f);
             throw std::runtime_error("Failed to read sufficient random bytes from /dev/urandom");
         }
+        got += n;
     }
+    fclose(f);
 }
 
 std::vector<unsigned char> getRandomBytesFromDevice(size_t size) {
@@ -33,4 +54,17 @@ void secureClearBytes(unsigned char* buffer, size_t size) noexcept {
     if (buffer && size > 0) {
         OPENSSL_cleanse(buffer, size);
     }
+}
+
+void secureClearMpz(mpz_class& val) noexcept {
+    mpz_ptr mpz = val.get_mpz_t();
+    const size_t size = mpz_size(mpz);
+    if (size > 0 && mpz_cmp_ui(mpz, 0) != 0) {
+        mp_limb_t* limbs = mpz_limbs_write(mpz, size);
+        if (limbs) {
+            OPENSSL_cleanse(limbs, size * sizeof(mp_limb_t));
+            mpz_limbs_finish(mpz, size);
+        }
+    }
+    mpz_set_ui(mpz, 0);
 }

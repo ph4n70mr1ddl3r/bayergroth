@@ -17,7 +17,6 @@ bool check(bool condition, const char* message) {
 int main() {
     std::mt19937_64 rng(20261130);
     BayerGrothShuffle shuffler(256);
-    shuffler.setRandomGenerator(rng);
 
     const KeyPair key = shuffler.generateKeyPair();
     const PublicKey& pk = key.pk;
@@ -38,20 +37,20 @@ int main() {
         shuffler.shuffle(pk, input, randomness, permutation, honestProof);
 
     bool ok = true;
-    ok &= check(shuffler.verify(pk, input, output, honestProof),
+    ok &= check(shuffler.verify(pk, input, output, permutation, honestProof),
                 "honest shuffle proof is accepted");
 
     {
         ShuffleProof bad = honestProof;
         bad.z10 = pk.q - 1;
-        ok &= check(!shuffler.verify(pk, input, output, bad),
+        ok &= check(!shuffler.verify(pk, input, output, permutation, bad),
                     "z10 not bound to the B commitment product is rejected");
     }
 
     {
         ShuffleProof bad = honestProof;
         bad.z9 = pk.q - 1;
-        ok &= check(!shuffler.verify(pk, input, output, bad),
+        ok &= check(!shuffler.verify(pk, input, output, permutation, bad),
                     "z9 not bound to the A commitment product is rejected");
     }
 
@@ -59,7 +58,7 @@ int main() {
         ShuffleProof bad = honestProof;
         bad.z9 = BayerGrothShuffle::modSub(bad.z9, mpz_class(1), pk.q);
         bad.z10 = BayerGrothShuffle::modSub(bad.z10, mpz_class(1), pk.q);
-        ok &= check(!shuffler.verify(pk, input, output, bad),
+        ok &= check(!shuffler.verify(pk, input, output, permutation, bad),
                     "independently altered z9/z10 responses are rejected");
     }
 

@@ -17,7 +17,6 @@ bool check(bool condition, const char* message) {
 int main() {
     std::mt19937_64 rng(20261207);
     BayerGrothShuffle shuffler(256);
-    shuffler.setRandomGenerator(rng);
 
     const KeyPair key = shuffler.generateKeyPair();
     const PublicKey& pk = key.pk;
@@ -32,7 +31,7 @@ int main() {
     // accepting an arbitrary/default-constructed proof.
     {
         ShuffleProof bogus;
-        ok &= check(!shuffler.verify(pk, emptyInput, emptyOutput, bogus),
+        ok &= check(!shuffler.verify(pk, emptyInput, emptyOutput, std::vector<size_t>{0, 1, 2}, bogus),
                     "empty input/output with default proof is rejected");
     }
 
@@ -43,8 +42,7 @@ int main() {
         bogus.t = 789;
         bogus.u = 101112;
         bogus.d = 131415;
-        bogus.permutation = {0, 1, 2}; // nonsense
-        ok &= check(!shuffler.verify(pk, emptyInput, emptyOutput, bogus),
+        ok &= check(!shuffler.verify(pk, emptyInput, emptyOutput, std::vector<size_t>{0, 1, 2}, bogus),
                     "empty input/output with garbage proof is rejected");
     }
 
@@ -56,7 +54,7 @@ int main() {
         std::vector<size_t> perm = {0};
         ShuffleProof proof;
         std::vector<Ciphertext> output = shuffler.shuffle(pk, input, randomness, perm, proof);
-        ok &= check(shuffler.verify(pk, input, output, proof),
+        ok &= check(shuffler.verify(pk, input, output, perm, proof),
                     "non-empty honest shuffle still verifies");
     }
 

@@ -1,6 +1,5 @@
 #include "bayer_groth_shuffle.h"
 #include <iostream>
-#include <random>
 #include <vector>
 
 using namespace BayerGroth;
@@ -15,9 +14,7 @@ bool check(bool condition, const char* message) {
 } // namespace
 
 int main() {
-    std::mt19937_64 rng(20261130);
     BayerGrothShuffle bg12(256);
-    bg12.setRandomGenerator(rng);
 
     const KeyPair key = bg12.generateKeyPair();
 
@@ -37,34 +34,46 @@ int main() {
         bg12.shuffle(key.pk, input, randomness, permutation, proof);
 
     bool ok = true;
-    ok &= check(bg12.verify(key.pk, input, output, proof), "valid proof is accepted");
+    ok &= check(bg12.verify(key.pk, input, output, permutation, proof),
+                "valid proof with its permutation is accepted");
 
+    // The permutation is a verifier-supplied claim, not part of the proof,
+    // so malformed claims are caught by re-running verification against them.
     {
-        ShuffleProof bad = proof;
-        bad.permutation[0] = input.size() + 100;
-        ok &= check(!bg12.verify(key.pk, input, output, bad),
-                    "out-of-range permutation is rejected");
+        std::vector<size_t> bad = permutation;
+        bad[0] = input.size() + 100;
+        ok &= check(!bg12.verify(key.pk, input, output, bad, proof),
+                    "out-of-range permutation claim is rejected");
     }
 
     {
-        ShuffleProof bad = proof;
-        bad.permutation.pop_back();
-        ok &= check(!bg12.verify(key.pk, input, output, bad),
-                    "too-short permutation is rejected");
+        std::vector<size_t> bad = permutation;
+        bad.pop_back();
+        ok &= check(!bg12.verify(key.pk, input, output, bad, proof),
+                    "too-short permutation claim is rejected");
     }
 
     {
-        ShuffleProof bad = proof;
-        bad.permutation.push_back(0);
-        ok &= check(!bg12.verify(key.pk, input, output, bad),
-                    "too-long permutation is rejected");
+        std::vector<size_t> bad = permutation;
+        bad.push_back(0);
+        ok &= check(!bg12.verify(key.pk, input, output, bad, proof),
+                    "too-long permutation claim is rejected");
     }
 
     {
-        ShuffleProof bad = proof;
-        bad.permutation[1] = bad.permutation[0];
-        ok &= check(!bg12.verify(key.pk, input, output, bad),
-                    "non-bijective permutation is rejected");
+        std::vector<size_t> bad = permutation;
+        bad[1] = bad[0];
+        ok &= check(!bg12.verify(key.pk, input, output, bad, proof),
+                    "non-bijective permutation claim is rejected");
+    }
+
+    // A well-formed but wrong permutation must also be rejected: the proof
+    // binds the shuffled output to the claimed permutation via the
+    // Fiat-Shamir challenge and the response equations.
+    {
+        const std::vector<size_t> wrong = {0, 1, 2};
+        ok &= check(!bg12.verify(key.pk, input, output, wrong, proof),
+                    "wrong permutation claim for an honest proof is rejected");
     }
 
     std::cout << (ok ? "All malformed-proof tests passed" : "Malformed-proof tests FAILED")

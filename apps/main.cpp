@@ -40,7 +40,6 @@ int main() {
 
     std::cout << "\n=== Player Initialization ===" << std::endl;
 
-    shuffle.setRandomGenerator(rng1);
     KeyPair aliceKey = shuffle.generateKeyPair();
     std::cout << "Alice generated key pair" << std::endl;
 
@@ -66,7 +65,6 @@ int main() {
     std::cout << "Encrypting 52 cards with the joint public key..." << std::endl;
 
     auto encryptStart = std::chrono::high_resolution_clock::now();
-    shuffle.setRandomGenerator(rng1);
     for (int i = 0; i < 52; ++i) {
         Ciphertext ct = shuffle.encrypt(joint, mpz_class(i + 1));
         deck.push_back(ct);
@@ -124,10 +122,10 @@ int main() {
     std::cout << "Bob shuffled the deck" << std::endl;
 
     std::cout << "\n=== Verifying Shuffle Proofs ===" << std::endl;
-    bool proof1Valid = shuffle.verify(joint, aliceInputDeck, aliceOutputDeck, proof1);
+    bool proof1Valid = shuffle.verify(joint, aliceInputDeck, aliceOutputDeck, perm1, proof1);
     std::cout << "Alice's shuffle proof: " << (proof1Valid ? "VALID" : "INVALID") << std::endl;
 
-    bool proof2Valid = shuffle.verify(joint, aliceOutputDeck, bobOutputDeck, proof2);
+    bool proof2Valid = shuffle.verify(joint, aliceOutputDeck, bobOutputDeck, perm2, proof2);
     std::cout << "Bob's shuffle proof: " << (proof2Valid ? "VALID" : "INVALID") << std::endl;
 
     if (!proof1Valid || !proof2Valid) {
@@ -143,7 +141,6 @@ int main() {
     std::cout << "Both players must cooperate to reveal any card." << std::endl;
     std::cout << "This ensures neither player knows the deck order alone." << std::endl;
 
-    shuffle.setRandomGenerator(rng1);
     std::cout << "\n=== Cooperative Reveal: Position 0 ===" << std::endl;
 
     Ciphertext ct = deck[0];
@@ -154,14 +151,12 @@ int main() {
     auto reveal1End = std::chrono::high_resolution_clock::now();
     auto reveal1Duration = std::chrono::duration_cast<std::chrono::microseconds>(reveal1End - reveal1Start);
 
-    shuffle.setRandomGenerator(rng2);
     std::cout << "Bob providing decryption share (a^sk2)..." << std::endl;
     auto reveal2Start = std::chrono::high_resolution_clock::now();
     mpz_class share2 = shuffle.modExp(ct.a, bobKey.sk, joint.p);
     auto reveal2End = std::chrono::high_resolution_clock::now();
     auto reveal2Duration = std::chrono::duration_cast<std::chrono::microseconds>(reveal2End - reveal2Start);
 
-    shuffle.setRandomGenerator(rng1);
     std::cout << "Combining shares to reveal card..." << std::endl;
     auto combineStart = std::chrono::high_resolution_clock::now();
     mpz_class combined = shuffle.modMul(share1, share2, joint.p);

@@ -40,7 +40,6 @@ int main() {
     std::mt19937_64 rng2(20261209);
 
     BayerGrothShuffle shuffler(256);
-    shuffler.setRandomGenerator(rng1);
 
     const KeyPair alice = shuffler.generateKeyPair();
     const KeyPair bob = makeCompatibleKeyPair(alice, shuffler);
@@ -53,7 +52,6 @@ int main() {
     }
 
     // Player 1 shuffles honestly.
-    shuffler.setRandomGenerator(rng1);
     std::vector<size_t> perm1 = BayerGrothShuffle::generatePermutation(deck.size(), rng1);
     std::vector<mpz_class> rand1(deck.size());
     for (size_t i = 0; i < deck.size(); ++i) {
@@ -63,13 +61,12 @@ int main() {
     std::vector<Ciphertext> player1Output = shuffler.shuffle(joint, deck, rand1, perm1, proof1);
 
     bool ok = true;
-    ok &= check(shuffler.verify(joint, deck, player1Output, proof1),
+    ok &= check(shuffler.verify(joint, deck, player1Output, perm1, proof1),
                 "player 1 shuffle verifies against the original deck");
 
     // Malicious player 2: substitute a completely different deck, then honestly
     // shuffle that substituted deck. The shuffle proof is internally valid, but
     // it must NOT be accepted as a shuffle of player 1's actual output.
-    shuffler.setRandomGenerator(rng2);
     std::vector<Ciphertext> substitutedDeck;
     for (int i = 6; i >= 1; --i) { // attacker-chosen plaintext order
         substitutedDeck.push_back(shuffler.encrypt(joint, mpz_class(i)));
@@ -82,15 +79,14 @@ int main() {
     ShuffleProof badProof;
     std::vector<Ciphertext> badOutput = shuffler.shuffle(joint, substitutedDeck, randBad, permBad, badProof);
 
-    ok &= check(shuffler.verify(joint, substitutedDeck, badOutput, badProof),
+    ok &= check(shuffler.verify(joint, substitutedDeck, badOutput, permBad, badProof),
                 "malicious shuffle proof is internally valid for the substituted deck");
-    ok &= check(!shuffler.verify(joint, player1Output, badOutput, badProof),
+    ok &= check(!shuffler.verify(joint, player1Output, badOutput, permBad, badProof),
                 "malicious substituted-deck shuffle is rejected when verified against player 1's output");
 
     // Honest player 2: shuffle player 1's actual output directly. shuffle()
     // already performs re-encryption, so no separate manual re-encryption step
     // is needed (and a separate unproven step would allow substitution).
-    shuffler.setRandomGenerator(rng2);
     std::vector<size_t> perm2 = BayerGrothShuffle::generatePermutation(player1Output.size(), rng2);
     std::vector<mpz_class> rand2(player1Output.size());
     for (size_t i = 0; i < player1Output.size(); ++i) {
@@ -99,7 +95,7 @@ int main() {
     ShuffleProof proof2;
     std::vector<Ciphertext> player2Output = shuffler.shuffle(joint, player1Output, rand2, perm2, proof2);
 
-    ok &= check(shuffler.verify(joint, player1Output, player2Output, proof2),
+    ok &= check(shuffler.verify(joint, player1Output, player2Output, perm2, proof2),
                 "honest player 2 shuffle verifies against player 1's actual output");
 
     // Sanity: cooperative decryption of the final deck yields a permutation of 1..6.

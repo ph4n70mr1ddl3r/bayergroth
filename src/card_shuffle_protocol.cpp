@@ -1,11 +1,8 @@
 #include "card_shuffle_protocol.h"
 #include "crypto_utils.h"
 #include <iostream>
-#include <algorithm>
 #include <random>
-#include <chrono>
 #include <iomanip>
-#include <cstdio>
 #include <utility>
 #include <gmp.h>
 
@@ -74,7 +71,6 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string& player1Name, con
     player1.name = player1Name;
     player2.name = player2Name;
 
-    shuffler.setRandomGenerator(player1.rng);
     player1.keyPair = shuffler.generateKeyPair();
 
     BayerGroth::KeyPair keyPair2;
@@ -96,8 +92,7 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string& player1Name, con
     }
 }
 
-BayerGroth::Ciphertext TwoPlayerCardShuffle::encryptCard(const BayerGroth::PublicKey& pk, const Card& card, std::mt19937_64& rng) {
-    shuffler.setRandomGenerator(rng);
+BayerGroth::Ciphertext TwoPlayerCardShuffle::encryptCard(const BayerGroth::PublicKey& pk, const Card& card) {
     if (!card.isValid()) {
         throw std::invalid_argument("Invalid card: suit and rank must be within valid ranges");
     }
@@ -106,19 +101,6 @@ BayerGroth::Ciphertext TwoPlayerCardShuffle::encryptCard(const BayerGroth::Publi
         throw std::invalid_argument("Invalid card value for encryption");
     }
     return shuffler.encrypt(pk, mpz_class(cardValue));
-}
-
-Card TwoPlayerCardShuffle::decryptCard(const BayerGroth::KeyPair& keyPair, const BayerGroth::Ciphertext& ct) {
-    mpz_class plaintext = shuffler.decrypt(keyPair.pk, keyPair.sk, ct);
-
-    if (plaintext < mpz_class(1) || plaintext > mpz_class(DECK_SIZE)) {
-        secureClear<mpz_class>(plaintext);
-        throw std::runtime_error("Decrypted value out of valid card range: " + plaintext.get_str());
-    }
-
-    int value = static_cast<int>(plaintext.get_si()) - 1;
-    secureClear<mpz_class>(plaintext);
-    return Card::fromInt(value);
 }
 
 void TwoPlayerCardShuffle::setupDeck() {
@@ -133,7 +115,7 @@ void TwoPlayerCardShuffle::setupDeck() {
 
     for (int i = 0; i < DECK_SIZE; ++i) {
         Card card = Card::fromInt(i);
-        BayerGroth::Ciphertext ct = encryptCard(joint, card, player1.rng);
+        BayerGroth::Ciphertext ct = encryptCard(joint, card);
         deckState.encryptedCards.push_back(ct);
     }
 
@@ -143,7 +125,6 @@ void TwoPlayerCardShuffle::setupDeck() {
 void TwoPlayerCardShuffle::player1Shuffle() {
     std::cout << "\n=== " << player1.name << "'s Shuffle ===" << std::endl;
 
-    shuffler.setRandomGenerator(player1.rng);
 
     size_t n = deckState.encryptedCards.size();
     std::vector<size_t> permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
@@ -187,17 +168,16 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
         return false;
     }
 
-    shuffler.setRandomGenerator(player2.rng);
     const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
 
-    std::vector<BayerGroth::Ciphertext> inputBeforeShuffle;
-    if (deckState.shuffleHistory.size() == 1) {
-        inputBeforeShuffle = deckState.shuffleHistory[0].inputCards;
-    } else {
-        inputBeforeShuffle = deckState.shuffleHistory[deckState.shuffleHistory.size() - 2].outputCards;
-    }
+    // The last round in history is the shuffle under verification; its input
+    // is the deck it was asked to shuffle.
+    const std::vector<BayerGroth::Ciphertext>& inputBeforeShuffle =
+        deckState.shuffleHistory.back().inputCards;
 
-    if (!shuffler.verify(joint, inputBeforeShuffle, deckState.encryptedCards, deckState.shuffleHistory.back().proof)) {
+    if (!shuffler.verify(joint, inputBeforeShuffle, deckState.encryptedCards,
+                          deckState.shuffleHistory.back().permutation,
+                          deckState.shuffleHistory.back().proof)) {
         std::cout << "ERROR: Verification failed!" << std::endl;
         return false;
     }
@@ -252,13 +232,15 @@ bool TwoPlayerCardShuffle::player1Verify() {
         return false;
     }
 
-    shuffler.setRandomGenerator(player2.rng);
     const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
 
-    std::vector<BayerGroth::Ciphertext> inputBeforeShuffle = deckState.shuffleHistory[deckState.shuffleHistory.size() - 1].inputCards;
+    const std::vector<BayerGroth::Ciphertext>& inputBeforeShuffle =
+        deckState.shuffleHistory.back().inputCards;
 
     std::cout << "Verifying " << player2.name << "'s shuffle..." << std::endl;
-    if (!shuffler.verify(joint, inputBeforeShuffle, deckState.encryptedCards, deckState.shuffleHistory.back().proof)) {
+    if (!shuffler.verify(joint, inputBeforeShuffle, deckState.encryptedCards,
+                          deckState.shuffleHistory.back().permutation,
+                          deckState.shuffleHistory.back().proof)) {
         std::cout << "ERROR: Verification failed!" << std::endl;
         return false;
     }
@@ -375,11 +357,6 @@ void TwoPlayerCardShuffle::printDeckState() const {
     std::cout << "Number of encrypted cards: " << deckState.encryptedCards.size() << std::endl;
     std::cout << "Number of shuffle rounds: " << deckState.shuffleHistory.size() << std::endl;
     std::cout << "Current player: " << (deckState.currentPlayerIndex == 0 ? player1.name : player2.name) << std::endl;
-}
-
-bool TwoPlayerCardShuffle::verifyShuffle(const BayerGroth::PublicKey& pk, const std::vector<BayerGroth::Ciphertext>& input, const std::vector<BayerGroth::Ciphertext>& output, const BayerGroth::ShuffleProof& proof) {
-    shuffler.setRandomGenerator(player1.rng);
-    return shuffler.verify(pk, input, output, proof);
 }
 
 bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair& keyPair1, const BayerGroth::KeyPair& keyPair2) {

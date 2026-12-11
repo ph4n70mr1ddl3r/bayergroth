@@ -13,7 +13,6 @@ bool check(bool condition, const char* message) {
 int main() {
     std::mt19937_64 rng(20261208);
     BayerGrothShuffle bg12(256);
-    bg12.setRandomGenerator(rng);
 
     const KeyPair key = bg12.generateKeyPair();
     const PublicKey& pk = key.pk;
@@ -41,7 +40,7 @@ int main() {
         "z8[0] != z6[0] - B row binding is enforced");
 
     // Honest proof still verifies.
-    ok &= check(bg12.verify(pk, input, output, proof),
+    ok &= check(bg12.verify(pk, input, output, permutation, proof),
         "honest proof verification passes");
 
     // Tampering with a B row entry (and leaving z8 stale) must be rejected.
@@ -51,7 +50,7 @@ int main() {
         ShuffleProof bad = proof;
         // Corrupt z8 so it no longer matches the B row product.
         bad.z8[0] = (bad.z8[0] + mpz_class(1)) % pk.q;
-        ok &= check(!bg12.verify(pk, input, output, bad),
+        ok &= check(!bg12.verify(pk, input, output, permutation, bad),
             "corrupted z8 (B row binding) is rejected");
     }
 

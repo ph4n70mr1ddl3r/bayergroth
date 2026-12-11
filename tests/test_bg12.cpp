@@ -18,7 +18,6 @@ int main() {
 
     std::mt19937_64 rng(12345);
     BayerGrothShuffle bg12(256);
-    bg12.setRandomGenerator(rng);
 
     std::cout << "\n[1] Key Generation (256-bit security)" << std::endl;
     KeyPair key = bg12.generateKeyPair();
@@ -68,7 +67,7 @@ int main() {
 
     std::cout << "\n[6] Verify shuffle" << std::endl;
     auto verifyStart = std::chrono::high_resolution_clock::now();
-    bool valid = bg12.verify(key.pk, input, output, proof);
+    bool valid = bg12.verify(key.pk, input, output, perm, proof);
     auto verifyEnd = std::chrono::high_resolution_clock::now();
     auto verifyTime = std::chrono::duration_cast<std::chrono::microseconds>(verifyEnd - verifyStart);
     
@@ -93,7 +92,6 @@ int main() {
     std::cout << "\n[8] Edge case: Single element shuffle" << std::endl;
     {
         BayerGrothShuffle bg12_single(256);
-        bg12_single.setRandomGenerator(rng);
         KeyPair key_single = bg12_single.generateKeyPair();
         Ciphertext single_ct = bg12_single.encrypt(key_single.pk, mpz_class(42));
         std::vector<Ciphertext> single_input = {single_ct};
@@ -101,7 +99,7 @@ int main() {
         std::vector<mpz_class> single_rand = {bg12_single.generateRandomNumber(key_single.pk.q)};
         ShuffleProof single_proof;
         std::vector<Ciphertext> single_output = bg12_single.shuffle(key_single.pk, single_input, single_rand, single_perm, single_proof);
-        bool single_valid = bg12_single.verify(key_single.pk, single_input, single_output, single_proof);
+        bool single_valid = bg12_single.verify(key_single.pk, single_input, single_output, single_perm, single_proof);
         std::cout << "    Single element shuffle: " << (single_valid ? "VALID" : "INVALID") << std::endl;
         if (!single_valid) return 1;
     }
@@ -110,7 +108,7 @@ int main() {
     {
         ShuffleProof tampered_proof = proof;
         tampered_proof.z1[0] = tampered_proof.z1[0] + mpz_class(1);
-        bool tampered_valid = bg12.verify(key.pk, input, output, tampered_proof);
+        bool tampered_valid = bg12.verify(key.pk, input, output, perm, tampered_proof);
         std::cout << "    Tampered proof verification: " << (!tampered_valid ? "REJECTED (expected)" : "ACCEPTED (BUG!)") << std::endl;
         if (tampered_valid) {
             std::cout << "    ERROR: Tampered proof should not validate!" << std::endl;
@@ -123,7 +121,7 @@ int main() {
         std::vector<Ciphertext> wrong_size_input = input;
         wrong_size_input.push_back(input[0]);
         std::vector<Ciphertext> wrong_size_output = output;
-        bool size_mismatch = bg12.verify(key.pk, wrong_size_input, wrong_size_output, proof);
+        bool size_mismatch = bg12.verify(key.pk, wrong_size_input, wrong_size_output, perm, proof);
         std::cout << "    Different sized vectors rejected: " << (!size_mismatch ? "YES (expected)" : "NO (BUG!)") << std::endl;
         if (size_mismatch) {
             std::cout << "    ERROR: Different sized inputs should not validate!" << std::endl;
