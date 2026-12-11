@@ -58,13 +58,14 @@ TwoPlayerCardShuffle::TwoPlayerCardShuffle(int securityParam_) : shuffler(securi
     std::seed_seq seed_seq2(seed2.begin(), seed2.end());
     player1.rng.seed(seed_seq1);
     player2.rng.seed(seed_seq2);
-    secureClearBytes(seed1.data(), 32);
-    secureClearBytes(seed2.data(), 32);
+    secureClearBytes(seed1.data(), seed1.size());
+    secureClearBytes(seed2.data(), seed2.size());
 }
 
 TwoPlayerCardShuffle::~TwoPlayerCardShuffle() noexcept {
-    secureClear<mpz_class>(player1.keyPair.sk);
-    secureClear<mpz_class>(player2.keyPair.sk);
+    // KeyPair's destructor already clears sk; this is belt-and-braces in case
+    // a member keypair is ever destroyed out from under us.
+    secureClear(player1.keyPair.sk, player2.keyPair.sk);
 }
 
 void TwoPlayerCardShuffle::initializePlayers(const std::string& player1Name, const std::string& player2Name) {
@@ -267,6 +268,21 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card& card) {
     const BayerGroth::Ciphertext& ct = deckState.encryptedCards[position];
     const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
 
+    // Verify each secret key matches its public key BEFORE computing any
+    // decryption share, so a mismatched key never produces share material.
+    const mpz_class g_check1 = shuffler.modExp(joint.g, player1.keyPair.sk, joint.p);
+    const bool p1_correct = shuffler.constantTimeEquals(g_check1, player1.keyPair.pk.h);
+    if (!p1_correct) {
+        std::cout << "ERROR: Player 1's secret key does not match their public key!" << std::endl;
+        return false;
+    }
+    const mpz_class g_check2 = shuffler.modExp(joint.g, player2.keyPair.sk, joint.p);
+    const bool p2_correct = shuffler.constantTimeEquals(g_check2, player2.keyPair.pk.h);
+    if (!p2_correct) {
+        std::cout << "ERROR: Player 2's secret key does not match their public key!" << std::endl;
+        return false;
+    }
+
     std::cout << player1.name << " providing decryption share (a^sk1)..." << std::endl;
     mpz_class share1;
     mpz_powm(share1.get_mpz_t(), ct.a.get_mpz_t(), player1.keyPair.sk.get_mpz_t(), joint.p.get_mpz_t());
@@ -275,57 +291,33 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card& card) {
     mpz_class share2;
     mpz_powm(share2.get_mpz_t(), ct.a.get_mpz_t(), player2.keyPair.sk.get_mpz_t(), joint.p.get_mpz_t());
 
-    mpz_class combined_share = shuffler.modMul(share1, share2, joint.p);
-
-    mpz_class g_check = shuffler.modExp(joint.g, player1.keyPair.sk, joint.p);
-    bool p1_correct = shuffler.constantTimeEquals(g_check, player1.keyPair.pk.h);
-
-    mpz_class g_check2 = shuffler.modExp(joint.g, player2.keyPair.sk, joint.p);
-    bool p2_correct = shuffler.constantTimeEquals(g_check2, player2.keyPair.pk.h);
-
-    if (!p1_correct) {
-        std::cout << "ERROR: Player 1's secret key does not match their public key!" << std::endl;
-        secureClear<mpz_class>(share1);
-        secureClear<mpz_class>(share2);
-        return false;
-    }
-    if (!p2_correct) {
-        std::cout << "ERROR: Player 2's secret key does not match their public key!" << std::endl;
-        secureClear<mpz_class>(share1);
-        secureClear<mpz_class>(share2);
-        return false;
-    }
+    const mpz_class combined_share = shuffler.modMul(share1, share2, joint.p);
 
     std::cout << "Combining shares to reveal card..." << std::endl;
 
     mpz_class m_inv;
-    if (mpz_invert(m_inv.get_mpz_t(), combined_share.get_mpz_t(), joint.p.get_mpz_t()) == 0) {
+    const bool inv_ok = mpz_invert(m_inv.get_mpz_t(), combined_share.get_mpz_t(), joint.p.get_mpz_t()) != 0;
+    mpz_class plaintext = shuffler.modMul(ct.b, m_inv, joint.p);
+
+    // Plaintext is sensitive; clear shares as soon as they are consumed.
+    secureClear(share1, share2, combined_share, m_inv);
+
+    if (!inv_ok) {
         std::cout << "ERROR: Failed to compute modular inverse!" << std::endl;
-        secureClear<mpz_class>(share1);
-        secureClear<mpz_class>(share2);
-        secureClear<mpz_class>(combined_share);
+        secureClear(plaintext);
         return false;
     }
-
-    mpz_class plaintext = ct.b * m_inv % joint.p;
     if (plaintext < mpz_class(1) || plaintext > mpz_class(DECK_SIZE)) {
         std::cout << "ERROR: Decrypted value out of valid card range!" << std::endl;
-        secureClear<mpz_class>(plaintext);
-        secureClear<mpz_class>(share1);
-        secureClear<mpz_class>(share2);
-        secureClear<mpz_class>(combined_share);
+        secureClear(plaintext);
         return false;
     }
 
     const int value = static_cast<int>(plaintext.get_si()) - 1;
-    secureClear<mpz_class>(plaintext);
+    secureClear(plaintext);
 
     card = Card::fromInt(value);
     std::cout << "Revealed card: " << card.toString() << std::endl;
-
-    secureClear<mpz_class>(share1);
-    secureClear<mpz_class>(share2);
-    secureClear<mpz_class>(combined_share);
 
     return true;
 }
@@ -375,16 +367,14 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair& key
     mpz_powm(g2_q.get_mpz_t(), pk2.g.get_mpz_t(), pk2.q.get_mpz_t(), pk2.p.get_mpz_t());
     bool g1_order = shuffler.constantTimeEquals(g1_q, mpz_class(1));
     bool g2_order = shuffler.constantTimeEquals(g2_q, mpz_class(1));
-    secureClear<mpz_class>(g1_q);
-    secureClear<mpz_class>(g2_q);
+    secureClear(g1_q, g2_q);
 
     mpz_class h1_g1, h2_g2;
     mpz_powm(h1_g1.get_mpz_t(), pk1.g.get_mpz_t(), keyPair1.sk.get_mpz_t(), pk1.p.get_mpz_t());
     mpz_powm(h2_g2.get_mpz_t(), pk2.g.get_mpz_t(), keyPair2.sk.get_mpz_t(), pk2.p.get_mpz_t());
     bool h1_matches = shuffler.constantTimeEquals(h1_g1, pk1.h);
     bool h2_matches = shuffler.constantTimeEquals(h2_g2, pk2.h);
-    secureClear<mpz_class>(h1_g1);
-    secureClear<mpz_class>(h2_g2);
+    secureClear(h1_g1, h2_g2);
 
     bool compatible = p_match && q_match && g_match && g1_order && g2_order &&
                       g1_in_range && g2_in_range &&

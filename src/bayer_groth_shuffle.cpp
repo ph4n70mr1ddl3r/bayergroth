@@ -1,6 +1,7 @@
 #include "bayer_groth_shuffle.h"
 #include "crypto_utils.h"
 #include <sstream>
+#include <stdexcept>
 #include <openssl/evp.h>
 #include <openssl/crypto.h>
 #include <cstring>
@@ -63,20 +64,6 @@ struct GmpRandState {
     GmpRandState& operator=(const GmpRandState&) = delete;
 };
 
-struct SMatrixCleanup {
-    std::vector<std::vector<mpz_class>>& matrix;
-    ~SMatrixCleanup() {
-        if (!matrix.empty()) {
-            for (auto& row : matrix) {
-                for (auto& val : row) {
-                    secureClearMpz(val);
-                }
-            }
-            matrix.clear();
-        }
-    }
-};
-
 struct SeedCleanup {
     std::vector<unsigned char>& seed_bytes;
     mpz_class& seed_mpz;
@@ -101,16 +88,14 @@ BayerGrothShuffle::BayerGrothShuffle(int securityParam_)
     // only draws permutations, where determinism is a feature, not a secret.
 }
 
-BayerGrothShuffle::~BayerGrothShuffle() noexcept {
-    for (auto& row : S_matrix) {
-        for (auto& val : row) {
-            secureClearMpz(val);
-        }
-    }
-    S_matrix.clear();
+BayerGrothShuffle::~BayerGrothShuffle() noexcept = default;
+
+KeyPair::~KeyPair() {
+    secureClearMpz(sk);
 }
 
-void BayerGrothShuffle::hashMpzToDigest(EVP_MD_CTX* ctx, const mpz_class& value) noexcept {
+void BayerGrothShuffle::hashMpzToDigest(void* ctx_void, const mpz_class& value) noexcept {
+    EVP_MD_CTX* ctx = static_cast<EVP_MD_CTX*>(ctx_void);
     // A bare concatenation of big-endian magnitudes is not injective:
     // [0x0102, 0x03] and [0x01, 0x0203] produce the same bytes, and
     // mpz_export drops the sign so -5 and 5 would collide. Commit to the
@@ -204,25 +189,22 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
     mpz_class range_pow;
     mpz_ui_pow_ui(range_pow.get_mpz_t(), 256, byte_count);
 
-    // max_valid is the largest value < 256^byte_count such that (max_valid + 1)
-    // is a multiple of limit. This ensures result_mpz % limit is uniformly
-    // distributed when result_mpz <= max_valid (rejection sampling).
-    mpz_class max_valid = (range_pow / limit) * limit - 1;
-    mpz_class max_valid_plus_one = max_valid + ONE;
+    // max_valid_plus_one is the largest multiple of limit that fits in
+    // [0, 256^byte_count). Rejecting draws >= that boundary (and then taking
+    // result % limit) makes the result exactly uniform over [0, limit).
+    mpz_class max_valid_plus_one = (range_pow / limit) * limit;
 
     while (true) {
         std::vector<unsigned char> random_bytes = getRandomBytesFromDevice(byte_count);
 
-        mpz_class result_mpz = ZERO;
-        for (size_t i = 0; i < byte_count; ++i) {
-            result_mpz = result_mpz * 256 + random_bytes[i];
-        }
+        mpz_class result_mpz;
+        mpz_import(result_mpz.get_mpz_t(), byte_count, 1, 1, 0, 0, random_bytes.data());
 
-        if (result_mpz < max_valid_plus_one) {
-            secureClearBytes(random_bytes.data(), byte_count);
+        const bool accepted = result_mpz < max_valid_plus_one;
+        secureClearBytes(random_bytes.data(), random_bytes.size());
+        if (accepted) {
             return result_mpz % limit;
         }
-        secureClearBytes(random_bytes.data(), byte_count);
     }
 }
 
@@ -257,14 +239,11 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
     GmpRandState randState;
 
     std::vector<unsigned char> seed_bytes(64);
-    getRandomBytesFromDevice(seed_bytes.data(), 64);
+    getRandomBytesFromDevice(seed_bytes.data(), seed_bytes.size());
 
-    mpz_class seed_mpz = ZERO;
+    mpz_class seed_mpz;
     SeedCleanup cleanup{seed_bytes, seed_mpz};
-
-    for (size_t i = 0; i < 64; ++i) {
-        seed_mpz = seed_mpz * 256 + seed_bytes[i];
-    }
+    mpz_import(seed_mpz.get_mpz_t(), seed_bytes.size(), 1, 1, 0, 0, seed_bytes.data());
     gmp_randseed(randState.state, seed_mpz.get_mpz_t());
 
     size_t p_bits = securityParam;
@@ -277,6 +256,11 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
 
     while (!found_safe_prime && prime_attempts < 10000) {
         mpz_urandomb(q.get_mpz_t(), randState.state, q_bits);
+        // Force the top bit so q has exactly q_bits bits (and p exactly
+        // p_bits); without it mpz_nextprime yields short primes and the
+        // "securityParam-bit" promise in the docs/API does not hold.
+        mpz_setbit(q.get_mpz_t(), q_bits - 1);
+        mpz_setbit(q.get_mpz_t(), 0); // odd primes are what mpz_nextprime wants
 
         do {
             mpz_nextprime(q.get_mpz_t(), q.get_mpz_t());
@@ -336,11 +320,12 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
     secureClearMpz(g_candidate);
     secureClearMpz(g_power);
 
-    mpz_urandomb(keyPair.sk.get_mpz_t(), randState.state, q_bits);
-    keyPair.sk = modAdd(keyPair.sk, TWO, keyPair.pk.q);
-    if (keyPair.sk <= ONE) {
-        keyPair.sk = TWO;
-    }
+    // The secret key comes straight from the CSPRNG, not from the GMP
+    // randstate seeded above (that state only drives the public prime and
+    // generator search, whose outputs are public anyway).
+    do {
+        keyPair.sk = getSecureRandom(keyPair.pk.q);
+    } while (keyPair.sk <= ONE);
 
     mpz_powm(keyPair.pk.h.get_mpz_t(), keyPair.pk.g.get_mpz_t(),
              keyPair.sk.get_mpz_t(), keyPair.pk.p.get_mpz_t());
@@ -383,7 +368,10 @@ Ciphertext BayerGrothShuffle::reEncrypt(const PublicKey& pk, const Ciphertext& c
     if (r < ZERO || r >= pk.q) {
         throw std::invalid_argument("Re-encryption randomness must be in range [0, q)");
     }
+    return reEncryptUnchecked(pk, ct, r);
+}
 
+Ciphertext BayerGrothShuffle::reEncryptUnchecked(const PublicKey& pk, const Ciphertext& ct, const mpz_class& r) {
     Ciphertext result;
 
     mpz_powm(result.a.get_mpz_t(), pk.g.get_mpz_t(), r.get_mpz_t(), pk.p.get_mpz_t());
@@ -471,34 +459,30 @@ bool BayerGrothShuffle::constantTimeEquals(const unsigned char* a, size_t a_len,
     return result == 0;
 }
 
-void BayerGrothShuffle::generateCommitments(
+std::vector<std::vector<mpz_class>> BayerGrothShuffle::generateCommitments(
     const PublicKey& pk,
     const std::vector<size_t>& permutation,
     ShuffleProof& proof) {
 
-    size_t n = permutation.size();
+    const size_t n = permutation.size();
 
-    // resize() only sizes newly added outer elements: rows left over from a
-    // previous (differently sized) shuffle keep their old length, so indexing
-    // [i][j] would write out of bounds when n grows and leave stale rows that
-    // break verification when n shrinks. assign() replaces every row.
-    for (auto& row : S_matrix) {
-        for (auto& val : row) {
-            secureClearMpz(val);
-        }
-    }
-    S_matrix.assign(n, std::vector<mpz_class>(n));
+    // assign() (not resize()) so every row is replaced: a reused proof from a
+    // differently sized shuffle must not keep stale rows. The secret matrix
+    // S is returned to the caller, who clears it after computing responses.
+    std::vector<std::vector<mpz_class>> S_matrix(n, std::vector<mpz_class>(n));
     proof.A.assign(n, std::vector<mpz_class>(n));
     proof.B.assign(n, std::vector<mpz_class>(n));
     proof.D.assign(n, std::vector<mpz_class>(n));
 
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < n; ++j) {
-            mpz_class s = getRandomExponent(pk.q);
-            S_matrix[i][j] = s;
+            S_matrix[i][j] = getRandomExponent(pk.q);
+            const mpz_class& s = S_matrix[i][j];
             mpz_powm(proof.A[i][j].get_mpz_t(), pk.g.get_mpz_t(), s.get_mpz_t(), pk.p.get_mpz_t());
             mpz_powm(proof.B[i][j].get_mpz_t(), pk.h.get_mpz_t(), s.get_mpz_t(), pk.p.get_mpz_t());
 
+            // D_ij = g^alpha * h^beta with fresh alpha, beta: a uniformly
+            // random group element that commits to nothing in particular.
             mpz_class alpha_ij = getRandomExponent(pk.q);
             mpz_class beta_ij = getRandomExponent(pk.q);
             mpz_class d_ij = modExp(pk.g, alpha_ij, pk.p);
@@ -508,6 +492,7 @@ void BayerGrothShuffle::generateCommitments(
             secureClearMpz(beta_ij);
         }
     }
+    return S_matrix;
 }
 
 mpz_class BayerGrothShuffle::computeChallenge(
@@ -516,6 +501,10 @@ mpz_class BayerGrothShuffle::computeChallenge(
     const std::vector<Ciphertext>& output,
     const std::vector<size_t>& permutation,
     const ShuffleProof& proof) const {
+
+    if (pk.q <= ONE) {
+        throw std::invalid_argument("Public key subgroup order q must be greater than 1 for the challenge");
+    }
 
     unsigned char hash[EVP_MAX_MD_SIZE];
     unsigned int hash_len;
@@ -539,18 +528,25 @@ mpz_class BayerGrothShuffle::computeChallenge(
     hashMpzToDigest(evpCtx.get(), pk.p);
 
     for (size_t i = 0; i < proof.A.size(); ++i) {
+        digestSizeT(evpCtx.get(), proof.A[i].size());
         for (size_t j = 0; j < proof.A[i].size(); ++j) {
             hashMpzToDigest(evpCtx.get(), proof.A[i][j]);
         }
     }
 
+    // Hash the outer size of B and D as well as their rows: otherwise an
+    // extra empty row is invisible to the transcript.
+    digestSizeT(evpCtx.get(), proof.B.size());
     for (size_t i = 0; i < proof.B.size(); ++i) {
+        digestSizeT(evpCtx.get(), proof.B[i].size());
         for (size_t j = 0; j < proof.B[i].size(); ++j) {
             hashMpzToDigest(evpCtx.get(), proof.B[i][j]);
         }
     }
 
+    digestSizeT(evpCtx.get(), proof.D.size());
     for (size_t i = 0; i < proof.D.size(); ++i) {
+        digestSizeT(evpCtx.get(), proof.D[i].size());
         for (size_t j = 0; j < proof.D[i].size(); ++j) {
             hashMpzToDigest(evpCtx.get(), proof.D[i][j]);
         }
@@ -597,6 +593,7 @@ mpz_class BayerGrothShuffle::computeChallenge(
 
 void BayerGrothShuffle::computeResponses(
     const PublicKey& pk,
+    const std::vector<std::vector<mpz_class>>& S_matrix,
     const std::vector<mpz_class>& inputRand,
     const std::vector<mpz_class>& outputRand,
     const std::vector<size_t>& permutation,
@@ -714,27 +711,38 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
         }
     }
 
+    // Validate every input ciphertext and randomness once, up front. The
+    // public key was validated above, so the loop below uses the unchecked
+    // path instead of redoing two 100-round Miller-Rabin tests per element
+    // (previously via reEncrypt()).
+    for (size_t i = 0; i < n; ++i) {
+        if (!isValidElement(input[i].a, pk.p) || !isValidElement(input[i].b, pk.p)) {
+            throw std::invalid_argument("Input ciphertext components must be in range [1, p)");
+        }
+        if (randomness[i] < ZERO || randomness[i] >= pk.q) {
+            throw std::invalid_argument("Re-encryption randomness must be in range [0, q)");
+        }
+    }
+
     std::vector<mpz_class> outputRand(n);
     for (size_t i = 0; i < n; ++i) {
         outputRand[i] = getRandomExponent(pk.q);
     }
 
-    std::vector<Ciphertext> reencrypted(n);
-    for (size_t i = 0; i < n; ++i) {
-        reencrypted[i] = reEncrypt(pk, input[i], randomness[i]);
-    }
-
     std::vector<Ciphertext> output(n);
     for (size_t i = 0; i < n; ++i) {
-        output[i] = reencrypted[permutation[i]];
-        mpz_class g_new = modExp(pk.g, outputRand[i], pk.p);
-        mpz_class h_new = modExp(pk.h, outputRand[i], pk.p);
-        output[i].a = modMul(output[i].a, g_new, pk.p);
-        output[i].b = modMul(output[i].b, h_new, pk.p);
+        // output[i] is input[perm[i]] re-encrypted by randomness[perm[i]] and
+        // then by outputRand[i]. The two re-encryptions combine into one
+        // exponentiation by their sum, which is exactly the exponent the
+        // verifier reconstructs in verifyEquations.
+        const size_t src = permutation[i];
+        const mpz_class total_rand = modAdd(randomness[src], outputRand[i], pk.q);
+        Ciphertext ct = reEncryptUnchecked(pk, input[src], total_rand);
+        output[i] = std::move(ct);
     }
 
-    generateCommitments(pk, permutation, proof);
-    SMatrixCleanup cleanup{S_matrix};
+    // S is a local secret: clear it when this scope exits.
+    std::vector<std::vector<mpz_class>> S_matrix = generateCommitments(pk, permutation, proof);
     mpz_class challenge = computeChallenge(pk, input, output, permutation, proof);
 
     mpz_class sum_output_rand = ZERO;
@@ -747,7 +755,14 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     }
     mpz_class expected_sum_z1 = modAdd(sum_output_rand, modMul(challenge, sum_input_rand, pk.q), pk.q);
 
-    computeResponses(pk, randomness, outputRand, permutation, challenge, proof);
+    computeResponses(pk, S_matrix, randomness, outputRand, permutation, challenge, proof);
+
+    for (auto& row : S_matrix) {
+        for (auto& val : row) {
+            secureClearMpz(val);
+        }
+    }
+    S_matrix.clear();
 
     mpz_class sum_other_z1 = ZERO;
     for (size_t i = 1; i < n; ++i) {
@@ -942,19 +957,32 @@ bool BayerGrothShuffle::verifyEquations(
         }
     }
 
-    // Row and column products for A and B: prod over j of M[i][j]^c and of
-    // M[j][i]^c. Each entry is exponentiated once per loop below; computing
-    // the B row product in the same pass avoids a second full set of powms.
+    // Precompute A^c and B^c once (2n^2 powms) instead of exponentiating
+    // every entry twice (row pass + column pass, 4n^2 powms). The total
+    // products below are the running products of these precomputed values.
+    std::vector<std::vector<mpz_class>> A_pow(n, std::vector<mpz_class>(n));
+    std::vector<std::vector<mpz_class>> B_pow(n, std::vector<mpz_class>(n));
+    mpz_class prod_A_all = ONE;
+    mpz_class prod_B_all = ONE;
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j < n; ++j) {
+            A_pow[i][j] = modExp(proof.A[i][j], challenge, pk.p);
+            B_pow[i][j] = modExp(proof.B[i][j], challenge, pk.p);
+            prod_A_all = modMul(prod_A_all, A_pow[i][j], pk.p);
+            prod_B_all = modMul(prod_B_all, B_pow[i][j], pk.p);
+        }
+    }
+
     for (size_t i = 0; i < n; ++i) {
         mpz_class prod_A_row_c = ONE;
         mpz_class prod_B_row_c = ONE;
         mpz_class prod_A_col_c = ONE;
         mpz_class prod_B_col_c = ONE;
         for (size_t j = 0; j < n; ++j) {
-            prod_A_row_c = modMul(prod_A_row_c, modExp(proof.A[i][j], challenge, pk.p), pk.p);
-            prod_B_row_c = modMul(prod_B_row_c, modExp(proof.B[i][j], challenge, pk.p), pk.p);
-            prod_A_col_c = modMul(prod_A_col_c, modExp(proof.A[j][i], challenge, pk.p), pk.p);
-            prod_B_col_c = modMul(prod_B_col_c, modExp(proof.B[j][i], challenge, pk.p), pk.p);
+            prod_A_row_c = modMul(prod_A_row_c, A_pow[i][j], pk.p);
+            prod_B_row_c = modMul(prod_B_row_c, B_pow[i][j], pk.p);
+            prod_A_col_c = modMul(prod_A_col_c, A_pow[j][i], pk.p);
+            prod_B_col_c = modMul(prod_B_col_c, B_pow[j][i], pk.p);
         }
 
         if (!constantTimeEquals(modExp(pk.g, proof.z5[i], pk.p), prod_A_row_c)) {
@@ -971,21 +999,8 @@ bool BayerGrothShuffle::verifyEquations(
         }
     }
 
-    mpz_class prod_A_all = ONE;
-    mpz_class prod_B_all = ONE;
-    for (size_t i = 0; i < n; ++i) {
-        for (size_t j = 0; j < n; ++j) {
-            prod_A_all = modMul(prod_A_all, proof.A[i][j], pk.p);
-            prod_B_all = modMul(prod_B_all, proof.B[i][j], pk.p);
-        }
-    }
-
-    if (!constantTimeEquals(
-            modExp(pk.g, proof.z9, pk.p),
-            modExp(prod_A_all, challenge, pk.p)) ||
-        !constantTimeEquals(
-            modExp(pk.h, proof.z10, pk.p),
-            modExp(prod_B_all, challenge, pk.p))) {
+    if (!constantTimeEquals(modExp(pk.g, proof.z9, pk.p), prod_A_all) ||
+        !constantTimeEquals(modExp(pk.h, proof.z10, pk.p), prod_B_all)) {
         return false;
     }
 
@@ -1016,6 +1031,12 @@ bool BayerGrothShuffle::verify(
     }
 
     if (input.empty()) {
+        return false;
+    }
+
+    // Mirror shuffle()'s cap so a hostile proof cannot force verification
+    // work (and memory for A_pow/B_pow) far beyond what shuffle() produces.
+    if (input.size() > MAX_SHUFFLE_SIZE) {
         return false;
     }
 

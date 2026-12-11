@@ -11,7 +11,15 @@ foreach(test_source IN LISTS BG12_TEST_SOURCES)
     add_executable(${test_target} "${test_source}")
     target_link_libraries(${test_target} PRIVATE bg12_core)
     add_test(NAME ${test_target} COMMAND ${test_target})
+    set_tests_properties(${test_target} PROPERTIES TIMEOUT 180)
     list(APPEND BG12_TEST_TARGETS ${test_target})
 endforeach()
 
-install(TARGETS ${BG12_TEST_TARGETS} RUNTIME DESTINATION bin)
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    # Only install tests when the user picked an install prefix explicitly;
+    # otherwise `cmake --install` would dump test binaries into /usr/local.
+    message(STATUS "Skipping test install (default install prefix); "
+                   "pass -DCMAKE_INSTALL_PREFIX=<dir> to include tests")
+else()
+    install(TARGETS ${BG12_TEST_TARGETS} RUNTIME DESTINATION bin)
+endif()

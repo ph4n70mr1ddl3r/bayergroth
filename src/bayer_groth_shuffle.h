@@ -4,7 +4,6 @@
 #include <vector>
 #include <random>
 #include <gmpxx.h>
-#include <openssl/evp.h>
 
 namespace BayerGroth {
 
@@ -24,6 +23,11 @@ struct KeyPair {
     KeyPair& operator=(const KeyPair&) = delete;
     KeyPair(KeyPair&&) noexcept = default;
     KeyPair& operator=(KeyPair&&) noexcept = default;
+
+    // Defined in bayer_groth_shuffle.cpp (see secureClearMpz) so the header
+    // does not pull in crypto_utils.h. Clears sk so it is not left in heap
+    // memory when the key pair is destroyed.
+    ~KeyPair();
 };
 
 struct Ciphertext {
@@ -88,7 +92,7 @@ public:
         const std::vector<Ciphertext>& input,
         const std::vector<Ciphertext>& output,
         const std::vector<size_t>& permutation,
-        const ShuffleProof& proof) const;
+        const ShuffleProof& proof) const noexcept(false);
 
     [[nodiscard]] static mpz_class modExp(const mpz_class& base, const mpz_class& exp, const mpz_class& mod) noexcept;
     [[nodiscard]] static mpz_class modInv(const mpz_class& a, const mpz_class& mod) noexcept(false);
@@ -106,17 +110,26 @@ public:
 
 private:
     int securityParam;
-    std::vector<std::vector<mpz_class>> S_matrix;
 
     [[nodiscard]] static mpz_class getRandomExponent(const mpz_class& q);
 
-    void generateCommitments(
+    // Re-encryption without the isValidPublicKey / range checks: callers that
+    // have already validated pk (and, for ciphertexts, on the first pass)
+    // use this to avoid redoing two 100-round Miller-Rabin tests per element.
+    [[nodiscard]] static Ciphertext reEncryptUnchecked(
+        const PublicKey& pk, const Ciphertext& ct, const mpz_class& r);
+
+    // Builds A/B/D into `proof` and returns the secret exponent matrix S.
+    // The caller owns S (and clears it); keeping it out of a member makes
+    // instances reentrant and shuffle() usable from multiple threads.
+    [[nodiscard]] std::vector<std::vector<mpz_class>> generateCommitments(
         const PublicKey& pk,
         const std::vector<size_t>& permutation,
         ShuffleProof& proof);
 
     void computeResponses(
         const PublicKey& pk,
+        const std::vector<std::vector<mpz_class>>& S_matrix,
         const std::vector<mpz_class>& inputRand,
         const std::vector<mpz_class>& outputRand,
         const std::vector<size_t>& permutation,
@@ -129,9 +142,11 @@ private:
         const std::vector<Ciphertext>& output,
         const std::vector<size_t>& permutation,
         const ShuffleProof& proof,
-        const mpz_class& challenge) const;
+        const mpz_class& challenge) const noexcept(false);
 
-    static void hashMpzToDigest(EVP_MD_CTX* ctx, const mpz_class& value) noexcept;
+    // ctx is an EVP_MD_CTX* (opaque here; the header does not pull in
+    // <openssl/evp.h>). The .cpp casts it back.
+    static void hashMpzToDigest(void* ctx, const mpz_class& value) noexcept;
     [[nodiscard]] static bool isValidPublicKey(const PublicKey& pk) noexcept;
     [[nodiscard]] static bool isSafePrime(const mpz_class& p, const mpz_class& q) noexcept;
 };

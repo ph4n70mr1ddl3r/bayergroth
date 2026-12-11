@@ -47,6 +47,18 @@ Limitations — read before relying on this:
   permutations, where determinism/recordability is a feature.
 - Modular helpers normalize into `[0, mod)`; `modExp`/`modAdd`/`modSub`/
   `modMul` return `0` for a non-positive modulus instead of trapping.
+- In the two-player demo, both players run in one process, so the secrecy
+  argument ("neither player knows the order") assumes the players do not
+  share memory. A real deployment must split the players across processes
+  and only exchange ciphertexts, proofs, and decryption shares.
+- Nonce/`randomness` values passed to `encrypt`/`shuffle` are *not* checked
+  for reuse — identical randomness values are the caller's responsibility.
+  (The library draws fresh randomness internally; explicit `randomness`
+  vectors are for tests and for reproducible shuffles.)
+- `BayerGrothShuffle::shuffle` is not thread-safe on a single instance if
+  the same `ShuffleProof` object is written concurrently from two threads
+  (the proof matrices are caller-owned scratch space). Each thread should
+  use its own `BayerGrothShuffle` instance and proof object.
 
 ## Building
 
@@ -103,6 +115,8 @@ bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
 `BayerGrothShuffle(securityParam = 256)` — security parameter in bits,
 256..4096. All randomness is drawn from the OS CSPRNG via
 `getSecureRandom()`; there is no seedable member RNG to misuse.
+`generateKeyPair()` produces a safe prime `p = 2q + 1` of exactly
+`securityParam` bits (`q` has `securityParam - 1` bits).
 
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
   `h = g^sk`)
@@ -132,14 +146,14 @@ bayergroth/
 ├── src/
 │   ├── CMakeLists.txt              # bg12_core library
 │   ├── bayer_groth_shuffle.{h,cpp} # protocol: keys, shuffle, verify
-│   ├── card_shuffle_protocol.{h,cpp} # two-player card protocol + demo logic
+│   ├── card_shuffle_protocol.{h,cpp} # two-player card protocol
 │   └── crypto_utils.{h,cpp}        # CSPRNG bytes, secure clearing
 ├── apps/
 │   ├── CMakeLists.txt
-│   └── main.cpp                    # bg12_card_shuffle demo
+│   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    └── test_*.cpp                  # 22 regression/security tests
+    └── test_*.cpp                  # 23 regression/security tests
 ```
 
 ## References
@@ -151,5 +165,4 @@ bayergroth/
 
 ## License
 
-No license file is present in this repository yet; all rights reserved by the
-authors until one is added.
+MIT — see [LICENSE](LICENSE).

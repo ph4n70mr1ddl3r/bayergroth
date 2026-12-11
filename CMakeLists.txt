@@ -3,7 +3,13 @@ project(BayerGrothShuffle VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(BG12_ENABLE_WARNINGS "Enable -Wall -Wextra -Wpedantic for this project" ON)
+if(BG12_ENABLE_WARNINGS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
 
 find_package(OpenSSL REQUIRED)
 find_package(PkgConfig REQUIRED)
@@ -44,4 +50,3 @@ install(FILES
 message(STATUS "=== Bayer-Groth 2012 Shuffle Protocol ===")
 message(STATUS "  C++ Standard: ${CMAKE_CXX_STANDARD}")
 message(STATUS "  OpenSSL: ${OPENSSL_VERSION}")
-message(STATUS "  GMP: ${GMP_VERSION}")

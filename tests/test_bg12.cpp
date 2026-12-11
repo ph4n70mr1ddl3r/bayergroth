@@ -1,4 +1,4 @@
-#include "../src/bayer_groth_shuffle.h"
+#include "bayer_groth_shuffle.h"
 #include <iostream>
 #include <iomanip>
 #include <vector>
@@ -74,6 +74,7 @@ int main() {
     std::cout << "    Result: " << (valid ? "VALID" : "INVALID") << std::endl;
     std::cout << "    Time: " << verifyTime.count() << " us" << std::endl;
 
+    bool decrypt_ok = false;
     if (valid) {
         std::cout << "\n[7] Verify decryption" << std::endl;
         bool all_correct = true;
@@ -82,11 +83,12 @@ int main() {
             bool match = (decrypted == messages[perm[i]]);
             if (!match) {
                 all_correct = false;
-                std::cout << "      Mismatch at position " << i << ": expected " 
+                std::cout << "      Mismatch at position " << i << ": expected "
                           << messages[perm[i]] << ", got " << decrypted << std::endl;
             }
         }
-        std::cout << "    Decryption: " << (all_correct ? "ALL CORRECT" : "ERROR") << std::endl;
+        decrypt_ok = all_correct;
+        std::cout << "    Decryption: " << (decrypt_ok ? "ALL CORRECT" : "ERROR") << std::endl;
     }
 
     std::cout << "\n[8] Edge case: Single element shuffle" << std::endl;
@@ -163,5 +165,5 @@ int main() {
     std::cout << "  - Product-form verification" << std::endl;
     std::cout << "  - Zero-knowledge shuffle proof" << std::endl;
 
-    return valid ? 0 : 1;
+    return (valid && decrypt_ok) ? 0 : 1;
 }

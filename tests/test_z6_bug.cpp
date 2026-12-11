@@ -42,16 +42,16 @@ int main() {
     ok &= check(bg12.verify(pk, input, output, permutation, proof),
         "honest proof verification passes despite z5 != z6");
 
-// Check that the column binding is actually enforced by creating a proof
-// where z6 is deliberately set to term_row (wrong value) and verification fails
+    // Tampering with z6 (the B column binding) must be rejected: setting it
+    // to z5's row value reproduces the old bug and must not verify.
     {
         ShuffleProof bad = proof;
-        // Leave z6 as is (term_row), but the point is that in the buggy code,
-        // z6 would equal z5. In the fixed code, they should differ.
-        // This test documents the expected behavior.
+        bad.z6[0] = bad.z5[0];
         std::cout << "\nZ5 and Z6 values (buggy code would have them equal):" << std::endl;
         std::cout << "  z5[0] = " << proof.z5[0].get_str() << std::endl;
         std::cout << "  z6[0] = " << proof.z6[0].get_str() << std::endl;
+        ok &= check(!bg12.verify(pk, input, output, permutation, bad),
+                    "z6 forced to the row value (z5) is rejected");
     }
 
     std::cout << (ok ? "All z6-bug tests passed" : "z6-bug tests FAILED")
