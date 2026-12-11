@@ -43,16 +43,4 @@ void secureClear(T& first, Rest&... rest) noexcept {
     (secureClear(rest), ...);
 }
 
-template<typename T, size_t N>
-void secureClear(T (&arr)[N]) noexcept {
-    static_assert(std::is_trivially_copyable_v<T>,
-                  "secureClear array overload is only for trivially copyable types");
-    OPENSSL_cleanse(arr, sizeof(arr));
-}
-
-inline void secureClearCiphertext(BayerGroth::Ciphertext& ct) noexcept {
-    secureClear(ct.a);
-    secureClear(ct.b);
-}
-
 #endif // CRYPTO_UTILS_H

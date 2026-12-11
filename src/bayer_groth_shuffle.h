@@ -103,7 +103,10 @@ public:
 
     [[nodiscard]] static mpz_class getSecureRandom(const mpz_class& limit) noexcept(false);
     [[nodiscard]] mpz_class generateRandomNumber(const mpz_class& limit) noexcept(false);
-    [[nodiscard]] static std::vector<size_t> generatePermutation(size_t n, std::mt19937_64& rng) noexcept;
+    // Returns a permutation of [0, n). Throws std::invalid_argument when
+    // n exceeds INT_MAX (the result could not index safely downstream)
+    // rather than silently returning an empty vector.
+    [[nodiscard]] static std::vector<size_t> generatePermutation(size_t n, std::mt19937_64& rng) noexcept(false);
 
     [[nodiscard]] static bool constantTimeEquals(const mpz_class& a, const mpz_class& b) noexcept;
     [[nodiscard]] static bool constantTimeEquals(const unsigned char* a, size_t a_len, const unsigned char* b, size_t b_len) noexcept;

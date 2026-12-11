@@ -1,6 +1,5 @@
 #include "bayer_groth_shuffle.h"
 #include "crypto_utils.h"
-#include <sstream>
 #include <stdexcept>
 #include <openssl/evp.h>
 #include <openssl/crypto.h>
@@ -220,11 +219,11 @@ mpz_class BayerGrothShuffle::getRandomExponent(const mpz_class& q) {
     return r;
 }
 
-std::vector<size_t> BayerGrothShuffle::generatePermutation(size_t n, std::mt19937_64& rng) noexcept {
-    if (n == 0) {
-        return {};
-    }
+std::vector<size_t> BayerGrothShuffle::generatePermutation(size_t n, std::mt19937_64& rng) noexcept(false) {
     if (n > static_cast<size_t>(std::numeric_limits<int>::max())) {
+        throw std::invalid_argument("Permutation size exceeds INT_MAX");
+    }
+    if (n == 0) {
         return {};
     }
     std::vector<size_t> perm(n);
@@ -485,8 +484,11 @@ std::vector<std::vector<mpz_class>> BayerGrothShuffle::generateCommitments(
             // random group element that commits to nothing in particular.
             mpz_class alpha_ij = getRandomExponent(pk.q);
             mpz_class beta_ij = getRandomExponent(pk.q);
-            mpz_class d_ij = modExp(pk.g, alpha_ij, pk.p);
-            d_ij = modMul(d_ij, modExp(pk.h, beta_ij, pk.p), pk.p);
+            mpz_class d_ij;
+            mpz_powm(d_ij.get_mpz_t(), pk.g.get_mpz_t(), alpha_ij.get_mpz_t(), pk.p.get_mpz_t());
+            mpz_class h_beta;
+            mpz_powm(h_beta.get_mpz_t(), pk.h.get_mpz_t(), beta_ij.get_mpz_t(), pk.p.get_mpz_t());
+            d_ij = modMul(d_ij, h_beta, pk.p);
             proof.D[i][j] = d_ij;
             secureClearMpz(alpha_ij);
             secureClearMpz(beta_ij);

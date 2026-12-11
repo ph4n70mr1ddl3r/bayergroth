@@ -25,7 +25,7 @@ obj/
 *.so
 *.dylib
 *.dll
-.exe
+*.exe
 .libs/
 
 # Downloaded dependency packages (dpkg-deb extracts, installer bundles)

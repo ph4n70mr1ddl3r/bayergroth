@@ -76,6 +76,22 @@ int main() {
                     "wrong permutation claim for an honest proof is rejected");
     }
 
+    // The D matrix and its product d are bound by the challenge transcript
+    // and the final product check: tampering with either must be rejected.
+    {
+        ShuffleProof tampered = proof;
+        tampered.D[0][0] = BayerGrothShuffle::modMul(tampered.D[0][0], mpz_class(2), key.pk.p);
+        ok &= check(!bg12.verify(key.pk, input, output, permutation, tampered),
+                    "tampered D matrix entry is rejected");
+    }
+
+    {
+        ShuffleProof tampered = proof;
+        tampered.d = BayerGrothShuffle::modMul(tampered.d, mpz_class(2), key.pk.p);
+        ok &= check(!bg12.verify(key.pk, input, output, permutation, tampered),
+                    "tampered d product is rejected");
+    }
+
     std::cout << (ok ? "All malformed-proof tests passed" : "Malformed-proof tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
