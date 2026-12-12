@@ -184,6 +184,8 @@ private:
     [[nodiscard]] static bool isSafePrime(const mpz_class& p, const mpz_class& q) noexcept;
 };
 
+// Sums of the byte lengths of the components' magnitudes; a zero component
+// contributes 0 bytes (its magnitude serializes to nothing).
 [[nodiscard]] size_t estimateProofSize(const ShuffleProof& proof) noexcept;
 [[nodiscard]] size_t estimateCiphertextSize(const Ciphertext& ct) noexcept;
 

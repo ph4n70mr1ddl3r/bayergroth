@@ -61,7 +61,10 @@ static bool isSubgroupElement(const mpz_class& val, const PublicKey& pk) noexcep
 }
 
 static size_t serializedMpzSize(const mpz_class& v) noexcept {
-    return (mpz_sizeinbase(v.get_mpz_t(), 2) + 7) / 8;
+    // mpz_sizeinbase(0, 2) == 1, but zero's magnitude serializes to zero
+    // bytes (mpz_export writes nothing for it); special-case it like
+    // hashMpzToDigest does, or every zero component is overcounted by a byte.
+    return v == ZERO ? 0 : (mpz_sizeinbase(v.get_mpz_t(), 2) + 7) / 8;
 }
 
 struct EvpMdCtx {

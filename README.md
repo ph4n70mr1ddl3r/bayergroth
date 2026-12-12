@@ -154,7 +154,8 @@ larger keys remain accepted regardless of the instance's parameter.
   `getSecureRandom(limit)`, `generatePermutation(n, rng)`,
   `constantTimeEquals(...)`
 - Free helpers: `estimateProofSize(proof)`, `estimateCiphertextSize(ct)`
-  (sums of the byte lengths of the components' magnitudes)
+  (sums of the byte lengths of the components' magnitudes; zero components
+  contribute 0 bytes)
 
 `PublicKey { g, h, q, p }`, `KeyPair { pk, sk }` (move-only; secret keys are
 securely cleared on destruction and on move, so a moved-from `KeyPair` never
@@ -186,7 +187,7 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    └── test_*.cpp                  # 36 regression/security tests
+    └── test_*.cpp                  # 37 regression/security tests
 ```
 
 ## CI
