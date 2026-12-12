@@ -10,7 +10,10 @@ namespace CardShuffle {
 
 constexpr int DECK_SIZE = 52;
 
-enum Suit { HEARTS, DIAMONDS, CLUBS, SPADES };
+// Fixed int underlying type: Card::isValid() inspects a stored suit through
+// its integer representation (see card_shuffle_protocol.cpp), which requires
+// a known representation size.
+enum Suit : int { HEARTS, DIAMONDS, CLUBS, SPADES };
 
 struct Card {
     int rank = 0;

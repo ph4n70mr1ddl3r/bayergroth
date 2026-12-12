@@ -187,7 +187,7 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    └── test_*.cpp                  # 39 regression/security tests
+    └── test_*.cpp                  # 40 regression/security tests
 ```
 
 ## CI

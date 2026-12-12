@@ -2,6 +2,7 @@
 #include "crypto_utils.h"
 #include <iostream>
 #include <iomanip>
+#include <cstring>
 #include <utility>
 #include <gmp.h>
 
@@ -37,7 +38,17 @@ int Card::toInt() const noexcept {
 }
 
 bool Card::isValid() const noexcept {
-    return suit >= 0 && suit < 4 && rank >= 0 && rank < 13;
+    // A caller can store an out-of-range suit (Card's fields are public, e.g.
+    // static_cast<Suit>(99) when decoding untrusted input). Comparing the
+    // enum directly (suit >= 0) loads it, and loading a value that is not a
+    // Suit enumerator is undefined behaviour -- UBSan reports it in this
+    // very check. Inspect the integer representation instead: memcpy reads
+    // the object representation without loading the enum, and Suit's fixed
+    // int underlying type makes that representation an int.
+    static_assert(sizeof(Suit) == sizeof(int), "Suit must be int-sized for isValid()");
+    int suit_value = 0;
+    std::memcpy(&suit_value, &suit, sizeof(Suit));
+    return suit_value >= 0 && suit_value < 4 && rank >= 0 && rank < 13;
 }
 
 Card Card::fromInt(int value) {
