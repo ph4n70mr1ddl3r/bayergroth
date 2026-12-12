@@ -15,11 +15,58 @@ foreach(test_source IN LISTS BG12_TEST_SOURCES)
     list(APPEND BG12_TEST_TARGETS ${test_target})
 endforeach()
 
+# Only install tests when the user picked an install prefix explicitly;
+# otherwise `cmake --install` would dump test binaries into /usr/local.
+#
+# CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT is only set during the
+# configure run that creates the cache entry, so keying off it directly
+# made this guard flip on every reconfigure: a plain second
+# `cmake -S . -B build` (or the automatic reconfigure when a CMakeLists
+# changes) after a default-prefix configure cleared the variable, and the
+# test binaries silently joined the install. Persist the decision instead,
+# revisiting it only when the prefix value itself changes (which means
+# -DCMAKE_INSTALL_PREFIX was explicitly set on this run).
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    # Only install tests when the user picked an install prefix explicitly;
-    # otherwise `cmake --install` would dump test binaries into /usr/local.
+    set(BG12_TEST_INSTALL_PREFIX_DEFAULT ON)
+elseif(DEFINED CACHE{BG12_TEST_INSTALL_PREFIX} AND
+       CMAKE_INSTALL_PREFIX STREQUAL BG12_TEST_INSTALL_PREFIX)
+    set(BG12_TEST_INSTALL_PREFIX_DEFAULT ${BG12_TEST_INSTALL_PREFIX_DEFAULT_CACHED})
+else()
+    set(BG12_TEST_INSTALL_PREFIX_DEFAULT OFF)
+endif()
+set(BG12_TEST_INSTALL_PREFIX ${CMAKE_INSTALL_PREFIX}
+    CACHE INTERNAL "Install prefix as of the last configure" FORCE)
+set(BG12_TEST_INSTALL_PREFIX_DEFAULT_CACHED ${BG12_TEST_INSTALL_PREFIX_DEFAULT}
+    CACHE INTERNAL "Whether the install prefix was left at its default" FORCE)
+
+if(BG12_TEST_INSTALL_PREFIX_DEFAULT)
     message(STATUS "Skipping test install (default install prefix); "
                    "pass -DCMAKE_INSTALL_PREFIX=<dir> to include tests")
 else()
     install(TARGETS ${BG12_TEST_TARGETS} RUNTIME DESTINATION bin)
 endif()
+
+# Regression test for the guard above: configure a scratch build tree with
+# the default prefix twice (the reconfigure is the trigger) and with an
+# explicit prefix, and check the generated tests/cmake_install.cmake.
+# Forward the already-located dependency paths so the inner configures
+# resolve OpenSSL/GMP exactly as this build did (they may live outside the
+# default search paths; on a stock system these variables are simply the
+# system locations and forwarding them is a no-op in effect).
+set(BG12_GUARD_FORWARD_ARGS)
+foreach(BG12_GUARD_VAR IN ITEMS
+        OPENSSL_CRYPTO_LIBRARY OPENSSL_INCLUDE_DIR OPENSSL_SSL_LIBRARY
+        GMP_INCLUDE_DIR GMPXX_LIBRARY GMP_LIBRARY PKG_CONFIG_EXECUTABLE)
+    if(DEFINED ${BG12_GUARD_VAR} AND NOT "${${BG12_GUARD_VAR}}" STREQUAL "")
+        list(APPEND BG12_GUARD_FORWARD_ARGS -D${BG12_GUARD_VAR}=${${BG12_GUARD_VAR}})
+    endif()
+endforeach()
+add_test(
+    NAME bg12_install_prefix_guard_test
+    COMMAND ${CMAKE_COMMAND}
+        ${BG12_GUARD_FORWARD_ARGS}
+        -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/install_prefix_guard_work
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/test_install_prefix_guard.cmake
+)
+set_tests_properties(bg12_install_prefix_guard_test PROPERTIES TIMEOUT 300)

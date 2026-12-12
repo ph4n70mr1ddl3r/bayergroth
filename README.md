@@ -187,7 +187,8 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    └── test_*.cpp                  # 41 regression/security tests
+    ├── test_*.cpp                  # 41 regression/security tests
+    └── test_install_prefix_guard.cmake # CMake configure/install regression test
 ```
 
 ## CI
