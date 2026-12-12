@@ -5,6 +5,7 @@
 #include <openssl/crypto.h>
 #include <cstring>
 #include <cstddef>
+#include <cstdint>
 #include <numeric>
 #include <limits>
 
@@ -33,9 +34,21 @@ static constexpr char PROTOCOL_ID[] = "BayerGroth2012-Shuffle-v1";
 static void digestSizeT(EVP_MD_CTX* ctx, size_t value) {
     unsigned char bytes[8];
     constexpr size_t byte_count = 8;
+    // Widen to uint64_t before shifting. Shifting the size_t itself by
+    // 56..32 (as this used to) is undefined behaviour on a platform where
+    // size_t is 32 bits -- the shift count must be smaller than the width
+    // of the promoted left operand -- and a 32-bit build that masks shift
+    // counts to 5 bits would duplicate the low word into the high four
+    // framing bytes instead of zero-extending, silently changing every
+    // framed value and breaking cross-platform challenges. Extracting
+    // bytes from a uint64_t is defined at every width and zero-extends a
+    // 32-bit size_t, which is exactly the fixed framing intended above.
+    static_assert(sizeof(size_t) <= sizeof(uint64_t),
+                  "8-byte framing cannot represent a size_t wider than 64 bits");
+    uint64_t wide = static_cast<uint64_t>(value);
     for (size_t i = 0; i < byte_count; ++i) {
-        const size_t shift = (byte_count - 1 - i) * 8;
-        bytes[i] = static_cast<unsigned char>((value >> shift) & 0xFF);
+        bytes[byte_count - 1 - i] = static_cast<unsigned char>(wide & 0xFF);
+        wide >>= 8;
     }
     if (EVP_DigestUpdate(ctx, bytes, byte_count) != 1) {
         throw std::runtime_error("Failed to update EVP digest");
