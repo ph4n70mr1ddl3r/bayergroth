@@ -16,7 +16,11 @@ void getRandomBytesFromDevice(unsigned char* buffer, size_t size);
 
 [[nodiscard]] std::vector<unsigned char> getRandomBytesFromDevice(size_t size);
 
-void secureClearBytes(unsigned char* buffer, size_t size) noexcept;
+// Wipes buffer[0, size). size == 0 is a no-op (buffer may be null); a
+// null buffer with size > 0 throws std::invalid_argument rather than
+// silently leaving the caller's secret bytes in memory while reporting
+// them cleared -- the same contract as getRandomBytesFromDevice above.
+void secureClearBytes(unsigned char* buffer, size_t size);
 
 void secureClearMpz(mpz_class& val) noexcept;
 

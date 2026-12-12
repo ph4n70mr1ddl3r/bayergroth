@@ -57,10 +57,17 @@ std::vector<unsigned char> getRandomBytesFromDevice(size_t size) {
     return buffer;
 }
 
-void secureClearBytes(unsigned char* buffer, size_t size) noexcept {
-    if (buffer && size > 0) {
-        OPENSSL_cleanse(buffer, size);
+void secureClearBytes(unsigned char* buffer, size_t size) {
+    if (size == 0) return;
+    // A null buffer with a non-zero size holds no bytes to wipe. Returning
+    // silently would tell the caller its secret material was cleared when
+    // nothing was written, so fail loudly like getRandomBytesFromDevice
+    // instead. (This drops the old noexcept: there is no way to report
+    // the misuse through a void return.)
+    if (!buffer) {
+        throw std::invalid_argument("Clear byte buffer must not be null when size is non-zero");
     }
+    OPENSSL_cleanse(buffer, size);
 }
 
 void secureClearMpz(mpz_class& val) noexcept {
