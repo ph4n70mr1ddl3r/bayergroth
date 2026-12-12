@@ -63,7 +63,10 @@ Limitations — read before relying on this:
   commitments `A`/`B`/`D`, and `t`/`u`/`d`. Ciphertext `b` components are
   only range-checked (`[1, p)`), because `b = m·h^r` inherits the message's
   coset and messages are not subgroup-restricted. `D` entries are bound to
-  `A·B` entrywise, so they carry no prover-free choice.
+  `A·B` entrywise, so they carry no prover-free choice. Public keys whose
+  `p` is below 256 bits are likewise rejected, however well formed: the
+  floor mirrors the constructor minimum for generated keys (larger keys
+  remain acceptable to any instance).
 - Exponentiations use GMP `mpz_powm`, which is not constant-time; the
   constant-time helpers cover comparisons only. Do not expose secret-key
   exponentiations to a timing oracle.
@@ -131,7 +134,10 @@ bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
 256..4096. All randomness is drawn from the OS CSPRNG via
 `getSecureRandom()`; there is no seedable member RNG to misuse.
 `generateKeyPair()` produces a safe prime `p = 2q + 1` of exactly
-`securityParam` bits (`q` has `securityParam - 1` bits).
+`securityParam` bits (`q` has `securityParam - 1` bits). Externally supplied
+public keys with `p` below 256 bits are rejected by every entry point
+(`encrypt`/`decrypt`/`reEncrypt`/`shuffle` throw, `verify` returns false);
+larger keys remain accepted regardless of the instance's parameter.
 
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
   `h = g^sk`)
@@ -180,7 +186,7 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    └── test_*.cpp                  # 34 regression/security tests
+    └── test_*.cpp                  # 35 regression/security tests
 ```
 
 ## CI

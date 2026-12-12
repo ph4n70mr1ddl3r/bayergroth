@@ -17,6 +17,13 @@ static const mpz_class ONE(1);
 static const mpz_class TWO(2);
 static constexpr int PRIME_ITERATIONS = 100;
 static constexpr int KEYGEN_PRIME_ITERATIONS = 40;
+// Minimum size for any externally supplied public key. The constructor
+// enforces 256..4096 bits for generated keys, but isValidPublicKey() is the
+// only check on keys handed to encrypt/decrypt/reEncrypt/shuffle/verify, and
+// it previously accepted structurally valid safe-prime keys of any size --
+// down to toy groups whose discrete logarithms are trivial to solve. This
+// is a floor, not an exact size: larger generated keys remain usable.
+static constexpr size_t MIN_PUBLIC_KEY_BITS = 256;
 static constexpr size_t MAX_SHUFFLE_SIZE = 1000;
 static constexpr char PROTOCOL_ID[] = "BayerGroth2012-Shuffle-v1";
 
@@ -167,6 +174,7 @@ bool BayerGrothShuffle::isSafePrime(const mpz_class& p, const mpz_class& q) noex
 
 bool BayerGrothShuffle::isValidPublicKey(const PublicKey& pk) noexcept {
     if (pk.p <= 0 || pk.q <= 0 || pk.g <= 0 || pk.h <= 0) return false;
+    if (mpz_sizeinbase(pk.p.get_mpz_t(), 2) < MIN_PUBLIC_KEY_BITS) return false;
     if (pk.g <= ONE || pk.g >= pk.p) return false;
     if (pk.h <= ONE || pk.h >= pk.p) return false;
     if (constantTimeEquals(pk.g, pk.h)) return false;

@@ -67,6 +67,11 @@ struct ShuffleProof {
 
 class BayerGrothShuffle {
 public:
+    // securityParam (256..4096) sizes generated keys. Externally supplied
+    // public keys are likewise rejected when p has fewer than 256 bits, so a
+    // toy group with a trivial discrete logarithm cannot be substituted for
+    // a generated key; larger keys remain accepted regardless of this
+    // instance's parameter.
     explicit BayerGrothShuffle(int securityParam = 256);
     ~BayerGrothShuffle() noexcept;
 
