@@ -72,12 +72,21 @@ void secureClearBytes(unsigned char* buffer, size_t size) {
 
 void secureClearMpz(mpz_class& val) noexcept {
     mpz_ptr mpz = val.get_mpz_t();
-    const size_t size = mpz_size(mpz);
-    if (size > 0 && mpz_cmp_ui(mpz, 0) != 0) {
-        mp_limb_t* limbs = mpz_limbs_write(mpz, size);
+    // Wipe every allocated limb, not just the mpz_size() limbs in use.
+    // Assigning a smaller value (or 0) only shrinks _mp_size: GMP keeps the
+    // limb allocation, so limbs above the current size still hold whatever
+    // secret the value previously held, and cleansing only the in-use
+    // prefix (or nothing at all for a zero value) leaves that residue in
+    // the heap buffer behind. _mp_alloc is the allocation size recorded in
+    // the (binary-compatible, header-exposed) __mpz_struct; it is 0 exactly
+    // when the value owns no limbs (e.g. a default-constructed 0, whose
+    // _mp_d may point at shared storage that must not be written).
+    const mp_size_t alloc = mpz->_mp_alloc;
+    if (alloc > 0 && mpz->_mp_d != nullptr) {
+        mp_limb_t* limbs = mpz_limbs_write(mpz, alloc);
         if (limbs) {
-            OPENSSL_cleanse(limbs, size * sizeof(mp_limb_t));
-            mpz_limbs_finish(mpz, size);
+            OPENSSL_cleanse(limbs, static_cast<size_t>(alloc) * sizeof(mp_limb_t));
+            mpz_limbs_finish(mpz, alloc);
         }
     }
     mpz_set_ui(mpz, 0);
