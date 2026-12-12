@@ -7,7 +7,14 @@
 #include <cstddef>
 
 void getRandomBytesFromDevice(unsigned char* buffer, size_t size) {
-    if (size == 0 || !buffer) return;
+    if (size == 0) return;
+    // A null buffer with a non-zero size can never be filled. Returning
+    // silently would tell the caller it now holds size random bytes when
+    // nothing was written, so fail loudly like the other argument checks
+    // (getSecureRandom/modInv) instead.
+    if (!buffer) {
+        throw std::invalid_argument("Random byte buffer must not be null when size is non-zero");
+    }
 
     // RAND_bytes takes an int length; fill in bounded chunks so a huge
     // request cannot overflow it.

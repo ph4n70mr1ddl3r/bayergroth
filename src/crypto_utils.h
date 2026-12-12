@@ -9,6 +9,9 @@
 #include <gmpxx.h>
 #include <gmp.h>
 
+// Fills buffer[0, size) with CSPRNG bytes. size == 0 is a no-op (buffer may
+// be null); a null buffer with size > 0 throws std::invalid_argument rather
+// than silently leaving the caller's buffer unwritten.
 void getRandomBytesFromDevice(unsigned char* buffer, size_t size);
 
 [[nodiscard]] std::vector<unsigned char> getRandomBytesFromDevice(size_t size);
