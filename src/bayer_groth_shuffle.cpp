@@ -524,6 +524,13 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class& a, const mpz_class& 
 }
 
 bool BayerGrothShuffle::constantTimeEquals(const unsigned char* a, size_t a_len, const unsigned char* b, size_t b_len) noexcept {
+    // A null buffer with a non-zero length cannot be read: report inequality
+    // instead of dereferencing it (this function is noexcept, so the
+    // dereference would be unrecoverable UB rather than a catchable error).
+    // Null with length 0 is a valid empty buffer and falls through.
+    if ((a_len > 0 && a == nullptr) || (b_len > 0 && b == nullptr)) {
+        return false;
+    }
     size_t len_diff = a_len ^ b_len;
     unsigned char result = 0;
     size_t max_len = a_len > b_len ? a_len : b_len;
