@@ -111,6 +111,9 @@ public:
     [[nodiscard]] static mpz_class modMul(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept;
     [[nodiscard]] static mpz_class modDiv(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept(false);
 
+    // Uniform draw from [0, limit). limit == 1 returns 0 (the only value);
+    // a non-positive limit throws std::invalid_argument rather than
+    // returning a deterministic 0 as if it were random.
     [[nodiscard]] static mpz_class getSecureRandom(const mpz_class& limit) noexcept(false);
     [[nodiscard]] mpz_class generateRandomNumber(const mpz_class& limit) noexcept(false);
     // Returns a permutation of [0, n). Throws std::invalid_argument when

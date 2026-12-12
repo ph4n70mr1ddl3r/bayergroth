@@ -223,7 +223,16 @@ bool BayerGrothShuffle::isValidPublicKeyCached(const PublicKey& pk) const noexce
 }
 
 mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
-    if (limit <= ONE) {
+    // The draw range [0, limit) is empty for limit <= 0, so there is no
+    // value to return: fail loudly (like modInv/modDiv) instead of handing
+    // back a deterministic 0 dressed up as secure randomness. A caller
+    // with a miscomputed limit would otherwise silently use constant
+    // randomness, and getRandomExponent's redraw-on-zero loop would spin
+    // forever. limit == 1 is valid and has the single value 0.
+    if (limit <= ZERO) {
+        throw std::invalid_argument("Random limit must be positive");
+    }
+    if (limit == ONE) {
         return ZERO;
     }
 
