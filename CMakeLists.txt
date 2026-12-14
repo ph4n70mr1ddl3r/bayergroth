@@ -15,21 +15,10 @@ endif()
 
 find_package(OpenSSL REQUIRED)
 
-# Prefer pkg-config for GMP (it locates the right libraries/flags), but fall
-# back to find_path/find_library so the build also works on systems without
-# a .pc file for GMP. Both paths expose the same PkgConfig::GMP target name.
-find_package(PkgConfig QUIET)
-if(PKG_CONFIG_FOUND)
-    pkg_check_modules(GMP QUIET IMPORTED_TARGET gmpxx gmp)
-endif()
-if(NOT TARGET PkgConfig::GMP)
-    find_path(GMP_INCLUDE_DIR gmpxx.h REQUIRED)
-    find_library(GMPXX_LIBRARY NAMES gmpxx REQUIRED)
-    find_library(GMP_LIBRARY NAMES gmp REQUIRED)
-    add_library(PkgConfig::GMP INTERFACE IMPORTED)
-    target_include_directories(PkgConfig::GMP INTERFACE ${GMP_INCLUDE_DIR})
-    target_link_libraries(PkgConfig::GMP INTERFACE ${GMPXX_LIBRARY} ${GMP_LIBRARY})
-endif()
+# Resolve GMP into the PkgConfig::GMP target. The logic lives in
+# cmake/BayerGrothGmp.cmake and is shared verbatim with the installed
+# package config, so build-time and consumer-time resolution cannot drift.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/BayerGrothGmp.cmake)
 
 include(CTest)
 # GNUInstallDirs must be included before src/ and apps/ use
@@ -62,6 +51,7 @@ write_basic_package_version_file(
 install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/BayerGrothShuffleConfig.cmake
     ${CMAKE_CURRENT_BINARY_DIR}/BayerGrothShuffleConfigVersion.cmake
+    ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BayerGrothGmp.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/BayerGrothShuffle
 )
 

@@ -456,23 +456,44 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
         return false;
     }
 
+    // The shares and their combination are secret-derived: guard each from
+    // birth so a throw from a later powm/modMul still wipes the ones
+    // already computed instead of leaving them in freed heap memory. (The
+    // explicit secureClear below still runs for the success path; the
+    // guards make the throw paths safe too.)
+    struct ShareGuard {
+        mpz_class &value;
+        explicit ShareGuard(mpz_class &v) noexcept : value(v)
+        {}
+        ~ShareGuard() noexcept
+        {
+            secureClearMpz(value);
+        }
+        ShareGuard(const ShareGuard &) = delete;
+        ShareGuard &operator=(const ShareGuard &) = delete;
+    };
+
     std::cout << player1.name << " providing decryption share (a^sk1)..." << std::endl;
     mpz_class share1;
+    const ShareGuard share1_guard(share1);
     mpz_powm(share1.get_mpz_t(), ct.a.get_mpz_t(), player1.keyPair.sk.get_mpz_t(),
              joint.p.get_mpz_t());
 
     std::cout << player2.name << " providing decryption share (a^sk2)..." << std::endl;
     mpz_class share2;
+    const ShareGuard share2_guard(share2);
     mpz_powm(share2.get_mpz_t(), ct.a.get_mpz_t(), player2.keyPair.sk.get_mpz_t(),
              joint.p.get_mpz_t());
 
     // Non-const: secureClear() below must be able to zero it (there is
     // intentionally no const overload).
     mpz_class combined_share = shuffler.modMul(share1, share2, joint.p);
+    const ShareGuard combined_share_guard(combined_share);
 
     std::cout << "Combining shares to reveal card..." << std::endl;
 
     mpz_class m_inv;
+    const ShareGuard m_inv_guard(m_inv);
     const bool inv_ok =
         mpz_invert(m_inv.get_mpz_t(), combined_share.get_mpz_t(), joint.p.get_mpz_t()) != 0;
     // Guarded from birth: the plaintext is sensitive, so every exit path

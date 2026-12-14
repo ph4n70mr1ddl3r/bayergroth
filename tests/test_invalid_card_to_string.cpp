@@ -20,16 +20,29 @@ int main()
 
     // Every valid card must stringify without touching memory outside the
     // rank/suit tables, and fromInt/toInt must stay inverse on the full deck.
+    // The string content itself is asserted against an independently built
+    // expectation (rank label + suit glyph by value), so a swapped table
+    // entry or wrong glyph cannot pass silently.
     {
+        static const char *const expected_ranks[] = {"A", "2", "3",  "4", "5", "6", "7",
+                                                     "8", "9", "10", "J", "Q", "K"};
+        static const char *const expected_suits[] = {"♥", "♦", "♣", "♠"};
         bool all_valid = true;
         for (int v = 0; v < DECK_SIZE; ++v) {
             const Card card = Card::fromInt(v);
             if (!card.isValid() || card.toInt() != v) {
                 all_valid = false;
             }
-            (void) card.toString();
+            const std::string expected =
+                std::string(expected_ranks[v % 13]) + expected_suits[v / 13];
+            if (card.toString() != expected) {
+                all_valid = false;
+                std::cout << "  FAIL detail: value " << v << " stringified as " << card.toString()
+                          << ", expected " << expected << std::endl;
+            }
         }
-        ok &= check(all_valid, "every card in [0, DECK_SIZE) round-trips through fromInt/toInt");
+        ok &=
+            check(all_valid, "every card in [0, DECK_SIZE) round-trips and stringifies correctly");
     }
 
     // A Card is a plain struct with public fields, so callers can hand

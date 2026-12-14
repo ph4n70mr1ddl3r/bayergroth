@@ -99,6 +99,12 @@ class BayerGrothShuffle {
                               const std::vector<size_t> &permutation,
                               const ShuffleProof &proof) const noexcept;
 
+    // Raw Fiat-Shamir transcript hash. Deliberately performs NO key-size or
+    // shape validation (only q > 1 is required) so tests and forgery
+    // experiments can drive it with toy keys and ragged proofs; verify()
+    // validates the key and every proof dimension before calling it
+    // internally. Do not treat a direct call's result as evidence that the
+    // supplied key/proof is well formed -- use verify() for that.
     [[nodiscard]] mpz_class computeChallenge(const PublicKey &pk,
                                              const std::vector<Ciphertext> &input,
                                              const std::vector<Ciphertext> &output,
@@ -158,11 +164,14 @@ class BayerGrothShuffle {
                                                        const mpz_class &r);
 
     // Builds the n x n A/B/D matrices into `proof` and fills the caller's
-    // secret exponent matrix S (kept out of a member so instances stay
-    // reentrant and shuffle() usable from multiple threads). Taking S as
-    // an out-parameter lets the caller guard it from the first draw, so a
-    // throw part-way through generation still wipes the partially filled
-    // exponents instead of leaving them in freed heap memory.
+    // secret exponent matrix S (kept out of a member rather than in shared
+    // instance state, so the secret matrix itself is not a cross-call
+    // hazard). Taking S as an out-parameter lets the caller guard it from
+    // the first draw, so a throw part-way through generation still wipes
+    // the partially filled exponents instead of leaving them in freed heap
+    // memory. (This does not make shuffle() thread-safe on one instance:
+    // the public-key validation cache is still shared mutable state -- see
+    // the cache comment below.)
     void generateCommitments(const PublicKey &pk, size_t n, ShuffleProof &proof,
                              std::vector<std::vector<mpz_class>> &S_matrix);
 

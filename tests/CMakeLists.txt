@@ -24,8 +24,15 @@ endforeach()
 # `cmake -S . -B build` (or the automatic reconfigure when a CMakeLists
 # changes) after a default-prefix configure cleared the variable, and the
 # test binaries silently joined the install. Persist the decision instead,
-# revisiting it only when the prefix value itself changes (which means
-# -DCMAKE_INSTALL_PREFIX was explicitly set on this run).
+# revisiting it only when the prefix value itself changes (which on a
+# reconfigure means -DCMAKE_INSTALL_PREFIX was explicitly set this run).
+#
+# Known corner (undetectable in CMake): reconfiguring a default-prefix
+# tree with `-DCMAKE_INSTALL_PREFIX=<the same default value>` keeps the
+# cached decision (tests stay out), because no CMake variable distinguishes
+# that run from a no-`-D` reconfigure (verified empirically: the marker is
+# unset, the cache type is PATH, and the value is identical in both runs).
+# The guard test covers this accepted behavior as sequence 4.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(BG12_TEST_INSTALL_PREFIX_DEFAULT ON)
 elseif(DEFINED CACHE{BG12_TEST_INSTALL_PREFIX} AND

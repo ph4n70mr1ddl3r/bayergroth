@@ -82,14 +82,14 @@ int main()
 
         std::cout << "\n=== Performance Metrics ===" << std::endl;
         std::cout << "Timing (microseconds):" << std::endl;
-        std::cout << "  Card encryption (52 cards):      " << us(encryptStart, encryptEnd)
-                  << std::endl;
+        std::cout << "  Card encryption (" << CardShuffle::DECK_SIZE
+                  << " cards): " << us(encryptStart, encryptEnd) << std::endl;
         std::cout << "  Alice's shuffle (incl. proof):   " << us(shuffle1Start, shuffle1End)
                   << std::endl;
         std::cout << "  Bob verify + shuffle:            " << us(shuffle2Start, shuffle2End)
                   << std::endl;
-        std::cout << "  Cooperative reveal (52 cards):   " << us(revealStart, revealEnd)
-                  << std::endl;
+        std::cout << "  Cooperative reveal (" << CardShuffle::DECK_SIZE
+                  << " cards): " << us(revealStart, revealEnd) << std::endl;
         std::cout
             << "  Total time:                      "
             << std::chrono::duration_cast<std::chrono::milliseconds>(totalEnd - totalStart).count()
@@ -97,7 +97,8 @@ int main()
 
         std::cout << "\n=== Protocol Summary ===" << std::endl;
         std::cout << "1. Alice and Bob generated independent key pairs" << std::endl;
-        std::cout << "2. Alice encrypted 52 cards and shuffled them" << std::endl;
+        std::cout << "2. Alice encrypted " << CardShuffle::DECK_SIZE << " cards and shuffled them"
+                  << std::endl;
         std::cout << "3. Bob verified Alice's shuffle, then shuffled again" << std::endl;
         std::cout << "4. Alice verified Bob's shuffle" << std::endl;
         std::cout << "5. Neither knows the card order alone" << std::endl;

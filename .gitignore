@@ -7,13 +7,22 @@ DartConfiguration.tcl
 Makefile
 compile_commands.json
 Testing/
+install_manifest.txt
 BayerGrothShuffleConfig.cmake
 BayerGrothShuffleConfigVersion.cmake
 BayerGrothShuffleTargets.cmake
+BayerGrothShuffleTargets-*.cmake
+CPackConfig.cmake
+CPackSourceConfig.cmake
+build.ninja
+.ninja_deps
+.ninja_log
+rules.ninja
 
 # Build directories
 /build/
 /build-asan/
+/build-*/
 */CMakeFiles/
 obj/
 
@@ -24,6 +33,7 @@ obj/
 *.la
 *.a
 *.so
+*.so.*
 *.dylib
 *.dll
 *.exe

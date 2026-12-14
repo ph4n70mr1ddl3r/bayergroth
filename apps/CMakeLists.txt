@@ -5,7 +5,5 @@ target_link_libraries(bg12_card_shuffle
         bg12_core
 )
 
-target_include_directories(bg12_card_shuffle PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-
 
 install(TARGETS bg12_card_shuffle RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

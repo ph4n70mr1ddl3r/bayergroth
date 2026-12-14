@@ -18,6 +18,36 @@ int main()
 {
     bool ok = true;
 
+    // Before initializePlayers() the players hold default (all-zero) keys:
+    // every protocol step must refuse rather than encrypt under a joint
+    // key built from zeros.
+    {
+        TwoPlayerCardShuffle proto(256);
+        bool setupThrew = false;
+        try {
+            proto.setupDeck();
+        } catch (const std::invalid_argument &) {
+            setupThrew = true;
+        }
+        ok &= check(setupThrew, "setupDeck before initializePlayers throws");
+
+        bool shuffleThrew = false;
+        try {
+            proto.player1Shuffle();
+        } catch (const std::runtime_error &) {
+            shuffleThrew = true;
+        }
+        ok &= check(shuffleThrew, "player1Shuffle before initializePlayers throws");
+        ok &= check(!proto.player2VerifyAndShuffle(),
+                    "player2VerifyAndShuffle before initializePlayers fails");
+        ok &= check(!proto.player1Verify(), "player1Verify before initializePlayers fails");
+
+        Card card;
+        ok &= check(!proto.cooperativeReveal(0, card),
+                    "cooperativeReveal before initializePlayers fails");
+        ok &= check(!proto.revealAllCards(), "revealAllCards before verification reports failure");
+    }
+
     // player1Shuffle before setupDeck must throw (no deck to shuffle).
     {
         TwoPlayerCardShuffle proto(256);

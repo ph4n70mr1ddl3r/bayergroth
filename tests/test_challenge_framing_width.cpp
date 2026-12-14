@@ -1,5 +1,6 @@
 #include "bayer_groth_shuffle.h"
 #include <iostream>
+#include <stdexcept>
 #include <vector>
 
 using namespace BayerGroth;
@@ -89,6 +90,39 @@ int main()
         const std::vector<size_t> perm = {0x01020304ULL, 42};
         const mpz_class c = shuffler.computeChallenge(pk, input, output, perm, proof);
         ok &= check(c == mpz_class(156947), "mixed transcript challenge matches the spec");
+    }
+
+    // The one precondition computeChallenge() does enforce is q > 1: the
+    // transcript is reduced mod q, so q <= 1 would make the challenge
+    // meaningless (and a zero modulus would trap). It must throw, not
+    // silently hash.
+    {
+        bool threw_one = false;
+        bool threw_zero = false;
+        bool threw_negative = false;
+        PublicKey pk = toyPk();
+        pk.q = mpz_class(1);
+        try {
+            (void) shuffler.computeChallenge(pk, {}, {}, {}, ShuffleProof());
+        } catch (const std::invalid_argument &) {
+            threw_one = true;
+        }
+        pk.q = mpz_class(0);
+        try {
+            (void) shuffler.computeChallenge(pk, {}, {}, {}, ShuffleProof());
+        } catch (const std::invalid_argument &) {
+            threw_zero = true;
+        }
+        pk.q = mpz_class(-5);
+        try {
+            (void) shuffler.computeChallenge(pk, {}, {}, {}, ShuffleProof());
+        } catch (const std::invalid_argument &) {
+            threw_negative = true;
+        }
+        ok &= check(threw_one, "computeChallenge with q == 1 throws std::invalid_argument");
+        ok &= check(threw_zero, "computeChallenge with q == 0 throws std::invalid_argument");
+        ok &=
+            check(threw_negative, "computeChallenge with negative q throws std::invalid_argument");
     }
 
     std::cout << (ok ? "All challenge framing-width tests passed"

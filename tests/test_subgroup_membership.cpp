@@ -49,6 +49,38 @@ int main()
     // member, b carries the message and is only range-checked).
     ok &= check(shuffler.decrypt(pk, key.sk, ct) == mpz_class(5), "honest ciphertext decrypts");
 
+    // isSubgroupElement uses the Jacobi symbol (exact for a validated safe
+    // prime, by Euler's criterion). Pin the equivalence independently on
+    // this key: every sampled element's accept/reject through decrypt must
+    // match the defining x^q == 1 test computed here.
+    {
+        bool equivalent = true;
+        std::vector<mpz_class> samples = {ct.a,         pk.g,         pk.h,    outside_subgroup,
+                                          mpz_class(1), mpz_class(2), pk.p - 2};
+        for (int k = 0; k < 8; ++k) {
+            samples.push_back(BayerGrothShuffle::modExp(pk.g, mpz_class(k + 2), pk.p));
+        }
+        for (const auto &x : samples) {
+            const bool defined =
+                (x > 0 && x < pk.p) && BayerGrothShuffle::modExp(x, pk.q, pk.p) == mpz_class(1);
+            Ciphertext probe = ct;
+            probe.a = x;
+            bool rejected = false;
+            try {
+                (void) shuffler.decrypt(pk, key.sk, probe);
+            } catch (const std::invalid_argument &) {
+                rejected = true;
+            }
+            if (defined == rejected) {
+                equivalent = false;
+                std::cout << "  FAIL detail: x = " << x.get_str() << " defined-subgroup=" << defined
+                          << " rejected=" << rejected << std::endl;
+            }
+        }
+        ok &= check(equivalent,
+                    "subgroup test agrees with the x^q == 1 definition on sampled elements");
+    }
+
     ok &= check(throwsInvalidArgument([&] { (void) shuffler.decrypt(pk, key.sk, bad_a); }),
                 "decrypt rejects a outside the order-q subgroup");
     ok &= check(throwsInvalidArgument([&] { (void) shuffler.reEncrypt(pk, bad_a, mpz_class(3)); }),
@@ -90,6 +122,35 @@ int main()
         tampered.B[1][0] = outside_subgroup;
         ok &= check(!shuffler.verify(pk, input, output, permutation, tampered),
                     "verify rejects proof B entry outside the order-q subgroup");
+    }
+
+    // The z responses must lie in [0, q): a value bumped to exactly q is
+    // out of range even though it is congruent to 0, and a negative one
+    // likewise. These pin the range early-returns in verifyEquations,
+    // which a merely +1 tamper never trips.
+    {
+        ShuffleProof tampered = proof;
+        tampered.z1[0] = pk.q;
+        ok &= check(!shuffler.verify(pk, input, output, permutation, tampered),
+                    "verify rejects z1 outside [0, q) (== q)");
+    }
+    {
+        ShuffleProof tampered = proof;
+        tampered.z3[0] = mpz_class(-1);
+        ok &= check(!shuffler.verify(pk, input, output, permutation, tampered),
+                    "verify rejects negative z3");
+    }
+    {
+        ShuffleProof tampered = proof;
+        tampered.t = outside_subgroup;
+        ok &= check(!shuffler.verify(pk, input, output, permutation, tampered),
+                    "verify rejects t outside the order-q subgroup");
+    }
+    {
+        ShuffleProof tampered = proof;
+        tampered.d = outside_subgroup;
+        ok &= check(!shuffler.verify(pk, input, output, permutation, tampered),
+                    "verify rejects d outside the order-q subgroup");
     }
 
     // D must equal A_ij * B_ij: replacing an entry with another in-subgroup

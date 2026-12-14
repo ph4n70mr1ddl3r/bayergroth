@@ -61,10 +61,11 @@ Limitations — read before relying on this:
   demo's state machine, reveal is gated on a successful final verification
   (`player1Verify()`), but that gate is local bookkeeping, not a substitute
   for the split-process boundary.
-- Nonce/`randomness` values passed to `encrypt`/`shuffle` are *not* checked
-  for reuse — identical randomness values are the caller's responsibility.
-  (The library draws fresh randomness internally; explicit `randomness`
-  vectors are for tests and for reproducible shuffles.)
+- Randomness values passed explicitly to `reEncrypt`/`shuffle` are *not*
+  checked for reuse — identical values are the caller's responsibility.
+  (`encrypt` takes no randomness parameter: it always draws fresh
+  randomness internally. Explicit `randomness` vectors are for tests and
+  for reproducible shuffles.)
 - Group elements presented to the API are validated for membership in the
   order-`q` subgroup (`x^q == 1 mod p`): ciphertext `a` components,
   commitments `A`/`B`/`D`, and `t`/`u`/`d`. Ciphertext `b` components are
@@ -146,9 +147,12 @@ bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
 `securityParam` bits (`q` has `securityParam - 1` bits); the generator
 satisfies `g = e² mod p` for a uniform `e ∈ [2, q+1]`, so it always lies in
 the order-`q` subgroup. Externally supplied public keys with `p` below 256
-bits or above 16384 bits are rejected by every entry point
+bits or above 16384 bits are rejected by the key-validating entry points
 (`encrypt`/`decrypt`/`reEncrypt`/`shuffle` throw, `verify` returns false);
 other larger keys remain accepted regardless of the instance's parameter.
+(`computeChallenge` is the exception: it is a raw transcript hash that
+deliberately performs no key-size validation, only `q > 1` — see its API
+note below.)
 
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
   `h = g^sk`)
@@ -160,7 +164,13 @@ other larger keys remain accepted regardless of the instance's parameter.
   not contain the permutation).
 - `verify(pk, input, output, permutation, proof)` → `bool`
 - `computeChallenge(pk, input, output, permutation, proof)` → Fiat-Shamir
-  challenge (also used by tests that forge proofs from scratch)
+  challenge. Raw transcript hash: requires only `q > 1` and performs no
+  key-size or proof-shape validation (so tests can drive it with toy keys);
+  `verify()` validates before calling it internally. Also used by tests
+  that forge proofs from scratch.
+- `generateRandomNumber(limit)` → uniform draw from `[0, limit)` (the same
+  CSPRNG draw as the static `getSecureRandom(limit)`, as an instance
+  method)
 - Static helpers: `modExp`, `modAdd`, `modSub`, `modMul`, `modInv`, `modDiv`,
   `getSecureRandom(limit)`, `generatePermutation(n, rng)`,
   `constantTimeEquals(...)`
@@ -187,7 +197,8 @@ Out-of-order shuffle/verify calls are rejected.
 bayergroth/
 ├── CMakeLists.txt                  # root build, package config, install
 ├── cmake/
-│   └── BayerGrothShuffleConfig.cmake.in
+│   ├── BayerGrothShuffleConfig.cmake.in # package config template
+│   └── BayerGrothGmp.cmake         # shared GMP resolution (build + package)
 ├── src/
 │   ├── CMakeLists.txt              # bg12_core library
 │   ├── bayer_groth_shuffle.{h,cpp} # protocol: keys, shuffle, verify
@@ -196,18 +207,22 @@ bayergroth/
 ├── apps/
 │   ├── CMakeLists.txt
 │   └── main.cpp                    # bg12_card_shuffle demo driver
-└── tests/
-    ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    ├── test_*.cpp                  # 47 regression/security tests (+ 1 CMake guard script)
-    └── test_install_prefix_guard.cmake # CMake configure/install regression test
+├── tests/
+│   ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
+│   ├── test_*.cpp                  # regression/security tests
+│   └── test_install_prefix_guard.cmake # CMake configure/install regression test
+└── .github/workflows/ci.yml        # format, build/test, package, sanitizer jobs
 ```
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) builds with CMake, runs the full
-CTest suite, and runs the demo app on every push and pull request. A second
-job builds in Debug mode with AddressSanitizer and UndefinedBehaviorSanitizer
-and runs the suite under them.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull
+request: a clang-format check (pinned `clang-format-18`, covering every
+source file under `src/`, `apps/`, and `tests/` by construction), a Release
+build with the full CTest suite and the demo app, a package job that
+installs the library and builds/runs a `find_package` consumer (without
+pkg-config, exercising the GMP fallback path), and a Debug build under
+AddressSanitizer and UndefinedBehaviorSanitizer running the suite.
 
 ## References
 

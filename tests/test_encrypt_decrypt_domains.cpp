@@ -68,6 +68,19 @@ int main()
     // The largest valid secret key still decrypts correctly.
     ok &= check(shuffler.decrypt(pk, key.sk, ct) == mpz_class(5), "honest decrypt still succeeds");
 
+    // A wrong-but-in-range secret key is not rejected (decrypt cannot know
+    // it is wrong); it must simply produce garbage rather than the message.
+    // Pinning this guards against a future "helpful" change that returns
+    // the message regardless of sk -- and documents that wrong-key output
+    // is not an oracle for the plaintext.
+    {
+        const mpz_class wrong_sk = (key.sk + 1) % pk.q;
+        ok &= check(wrong_sk != key.sk && wrong_sk >= 1,
+                    "setup: wrong key is in [1, q) and differs from the real sk");
+        ok &= check(shuffler.decrypt(pk, wrong_sk, ct) != mpz_class(5),
+                    "decrypt with a wrong in-range key does not recover the message");
+    }
+
     std::cout << (ok ? "All encrypt/decrypt domain tests passed"
                      : "Encrypt/decrypt domain tests FAILED")
               << std::endl;

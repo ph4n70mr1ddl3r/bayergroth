@@ -10,7 +10,7 @@ add_library(bg12_core
 target_include_directories(bg12_core
     PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-    $<INSTALL_INTERFACE:include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 target_link_libraries(bg12_core
@@ -19,9 +19,13 @@ target_link_libraries(bg12_core
         PkgConfig::GMP
 )
 
+# The headers target C++17; state it on the exported target so consumers
+# get the requirement without relying on the global CMAKE_CXX_STANDARD.
+target_compile_features(bg12_core PUBLIC cxx_std_17)
+
 set_target_properties(bg12_core PROPERTIES
     VERSION ${PROJECT_VERSION}
-    SOVERSION 1
+    SOVERSION ${PROJECT_VERSION_MAJOR}
     OUTPUT_NAME "bg12_core"
 )
 
@@ -30,12 +34,12 @@ install(TARGETS bg12_core
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-    INCLUDES DESTINATION include
+    INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
 install(FILES
     bayer_groth_shuffle.h
     card_shuffle_protocol.h
     crypto_utils.h
-    DESTINATION include
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )

@@ -4,26 +4,39 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   format:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install clang-format
-        run: sudo apt-get update && sudo apt-get install -y clang-format
+      # Pinned major version: an unpinned apt clang-format rolls with the
+      # runner image, and a formatting-semantics change (or a dropped
+      # config key) would break this job with no repo change. The pinned
+      # version's output was verified against .clang-format; bump both
+      # together.
+      - name: Install clang-format (pinned)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18
+          clang-format-18 --version
 
       - name: Check formatting
         run: |
-          clang-format --dry-run --Werror \
-            src/bayer_groth_shuffle.cpp src/bayer_groth_shuffle.h \
-            src/card_shuffle_protocol.cpp src/card_shuffle_protocol.h \
-            src/crypto_utils.cpp src/crypto_utils.h \
-            apps/main.cpp \
-            tests/test_*.cpp
+          find src apps tests \( -name '*.cpp' -o -name '*.h' \) -print0 \
+            | xargs -0 clang-format-18 --dry-run --Werror
 
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -38,7 +51,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libssl-dev libgmp-dev libgmpxx4ldbl pkg-config
+          sudo apt-get install -y libssl-dev libgmp-dev pkg-config
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -52,8 +65,66 @@ jobs:
       - name: Run demo
         run: ./build/apps/bg12_card_shuffle
 
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # Deliberately NO pkg-config here: this job exercises the
+      # find_path/find_library GMP fallback in cmake/BayerGrothGmp.cmake
+      # (shared by the build and the installed package config), which the
+      # pkg-config-equipped jobs above never reach. It also smoke-tests
+      # the exported CMake package end to end -- install, then configure,
+      # build, and run a consumer that uses find_package.
+      - name: Install dependencies (no pkg-config, on purpose)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libgmp-dev
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/bg12-install"
+          cmake --build build -j
+
+      - name: Install
+        run: cmake --install build
+
+      - name: Build and run a find_package consumer
+        run: |
+          mkdir -p "$RUNNER_TEMP/consumer"
+          cat > "$RUNNER_TEMP/consumer/CMakeLists.txt" <<'EOF'
+          cmake_minimum_required(VERSION 3.18)
+          project(bg12_consumer LANGUAGES CXX)
+          find_package(BayerGrothShuffle REQUIRED)
+          add_executable(bg12_consumer main.cpp)
+          target_link_libraries(bg12_consumer PRIVATE BayerGroth::bg12_core)
+          EOF
+          cat > "$RUNNER_TEMP/consumer/main.cpp" <<'EOF'
+          #include "bayer_groth_shuffle.h"
+          #include <iostream>
+          int main()
+          {
+              BayerGroth::BayerGrothShuffle shuffler(256);
+              const auto key = shuffler.generateKeyPair();
+              const auto ct = shuffler.encrypt(key.pk, mpz_class(7));
+              if (shuffler.decrypt(key.pk, key.sk, ct) != mpz_class(7)) {
+                  std::cerr << "consumer round-trip failed" << std::endl;
+                  return 1;
+              }
+              std::cout << "consumer ok" << std::endl;
+              return 0;
+          }
+          EOF
+          cmake -S "$RUNNER_TEMP/consumer" -B "$RUNNER_TEMP/consumer/build" \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/bg12-install"
+          cmake --build "$RUNNER_TEMP/consumer/build"
+          "$RUNNER_TEMP/consumer/build/bg12_consumer"
+
   sanitizers:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -68,7 +139,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libssl-dev libgmp-dev libgmpxx4ldbl pkg-config
+          sudo apt-get install -y libssl-dev libgmp-dev pkg-config
 
       - name: Configure (Debug + ASan/UBSan)
         run: >

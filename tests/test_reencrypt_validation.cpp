@@ -49,7 +49,7 @@ int main()
         ok &= check(threw, "reEncrypt rejects ciphertext component outside [1,p)");
     }
 
-    // reEncrypt rejects out-of-range randomness.
+    // reEncrypt rejects out-of-range randomness (both ends of [0,q)).
     {
         bool threw = false;
         try {
@@ -59,6 +59,15 @@ int main()
         } catch (...) {
         }
         ok &= check(threw, "reEncrypt rejects randomness outside [0,q)");
+
+        threw = false;
+        try {
+            (void) sh.reEncrypt(pk, ct, mpz_class(-1)); // r must be >= 0
+        } catch (const std::invalid_argument &) {
+            threw = true;
+        } catch (...) {
+        }
+        ok &= check(threw, "reEncrypt rejects negative randomness");
     }
 
     // decrypt rejects invalid public key instead of crashing/UB.

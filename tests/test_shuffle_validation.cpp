@@ -103,6 +103,12 @@ int main()
                                             permutation, proof);
                 }),
                 "randomness >= q rejected");
+    ok &= check(throwsInvalidArgument([&] {
+                    ShuffleProof proof;
+                    (void) shuffler.shuffle(pk, input, {mpz_class(1), mpz_class(-1), mpz_class(3)},
+                                            permutation, proof);
+                }),
+                "negative randomness rejected");
 
     std::cout << (ok ? "All shuffle-validation tests passed" : "Shuffle-validation tests FAILED")
               << std::endl;

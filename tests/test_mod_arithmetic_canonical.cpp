@@ -55,6 +55,12 @@ int main()
     ok &= check(BayerGrothShuffle::modExp(mpz_class(2), mpz_class(3), mod) == mpz_class(1),
                 "modExp(2, 3, 7) still equals 1");
 
+    // A negative exponent has no canonical meaning here: modExp returns
+    // the documented 0 sentinel (matching non-positive-modulus behavior)
+    // instead of trapping or silently inverting.
+    ok &= check(BayerGrothShuffle::modExp(mpz_class(2), mpz_class(-1), mod) == mpz_class(0),
+                "modExp with a negative exponent returns 0");
+
     // modDiv delegates to modMul, so a negative numerator must normalize too.
     ok &= check(BayerGrothShuffle::modDiv(mpz_class(-3), mpz_class(5), mod) == mpz_class(5),
                 "modDiv(-3, 5, 7) is the canonical residue 5");
