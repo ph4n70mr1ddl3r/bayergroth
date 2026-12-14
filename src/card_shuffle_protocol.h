@@ -18,7 +18,9 @@ enum Suit : int { HEARTS, DIAMONDS, CLUBS, SPADES };
 struct Card {
     int rank = 0;
     Suit suit = HEARTS;
-    [[nodiscard]] std::string toString() const noexcept;
+    // Not noexcept: building the returned string can fail with bad_alloc,
+    // and a noexcept spec would turn that into std::terminate.
+    [[nodiscard]] std::string toString() const;
     [[nodiscard]] int toInt() const noexcept;
     [[nodiscard]] bool isValid() const noexcept;
     [[nodiscard]] static Card fromInt(int value);

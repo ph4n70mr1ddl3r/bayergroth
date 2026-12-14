@@ -241,8 +241,16 @@ bool BayerGrothShuffle::isValidPublicKeyCached(const PublicKey& pk) const noexce
     if (!isValidPublicKey(pk)) {
         return false;
     }
-    validatedKey = pk;
-    hasValidatedKey = true;
+    // Caching is an optimisation only: if the copy cannot be stored (e.g.
+    // bad_alloc), the key is still valid -- just skip the cache. This
+    // function is noexcept and verify() calls it outside its try blocks,
+    // so the assignment must never throw through.
+    try {
+        validatedKey = pk;
+        hasValidatedKey = true;
+    } catch (...) {
+        hasValidatedKey = false;
+    }
     return true;
 }
 
@@ -517,43 +525,51 @@ mpz_class BayerGrothShuffle::decrypt(const PublicKey& pk, const mpz_class& sk, c
 }
 
 bool BayerGrothShuffle::constantTimeEquals(const mpz_class& a, const mpz_class& b) noexcept {
-    size_t a_size = mpz_sizeinbase(a.get_mpz_t(), 2);
-    size_t b_size = mpz_sizeinbase(b.get_mpz_t(), 2);
+    // The padded buffers below are heap allocations, and this function is
+    // noexcept (verify() relies on that). Fail closed on bad_alloc instead
+    // of terminating: reporting "not equal" is always the safe answer for
+    // a comparison that could not run.
+    try {
+        size_t a_size = mpz_sizeinbase(a.get_mpz_t(), 2);
+        size_t b_size = mpz_sizeinbase(b.get_mpz_t(), 2);
 
-    size_t a_bytes = (a_size + 7) / 8;
-    size_t b_bytes = (b_size + 7) / 8;
+        size_t a_bytes = (a_size + 7) / 8;
+        size_t b_bytes = (b_size + 7) / 8;
 
-    size_t max_bytes = std::max(a_bytes, b_bytes);
-    if (max_bytes < 32) max_bytes = 32;
+        size_t max_bytes = std::max(a_bytes, b_bytes);
+        if (max_bytes < 32) max_bytes = 32;
 
-    std::vector<unsigned char> a_padded(max_bytes, 0);
-    std::vector<unsigned char> b_padded(max_bytes, 0);
+        std::vector<unsigned char> a_padded(max_bytes, 0);
+        std::vector<unsigned char> b_padded(max_bytes, 0);
 
-    size_t a_exported = 0, b_exported = 0;
-    mpz_export(a_padded.data(), &a_exported, 1, 1, 0, 0, a.get_mpz_t());
-    mpz_export(b_padded.data(), &b_exported, 1, 1, 0, 0, b.get_mpz_t());
+        size_t a_exported = 0, b_exported = 0;
+        mpz_export(a_padded.data(), &a_exported, 1, 1, 0, 0, a.get_mpz_t());
+        mpz_export(b_padded.data(), &b_exported, 1, 1, 0, 0, b.get_mpz_t());
 
-    unsigned char result = 0;
+        unsigned char result = 0;
 
-    for (size_t i = 0; i < max_bytes; ++i) {
-        unsigned char a_byte = a_padded[i];
-        unsigned char b_byte = b_padded[i];
-        result |= static_cast<unsigned char>(a_byte ^ b_byte);
+        for (size_t i = 0; i < max_bytes; ++i) {
+            unsigned char a_byte = a_padded[i];
+            unsigned char b_byte = b_padded[i];
+            result |= static_cast<unsigned char>(a_byte ^ b_byte);
+        }
+
+        size_t len_diff = a_exported ^ b_exported;
+        for (size_t i = 0; i < sizeof(size_t); ++i) {
+            result |= static_cast<unsigned char>((len_diff >> (i * 8)) & 0xFF);
+        }
+
+        const int a_sgn = mpz_sgn(a.get_mpz_t());
+        const int b_sgn = mpz_sgn(b.get_mpz_t());
+        result |= static_cast<unsigned char>((a_sgn - b_sgn) != 0);
+
+        OPENSSL_cleanse(a_padded.data(), max_bytes);
+        OPENSSL_cleanse(b_padded.data(), max_bytes);
+
+        return result == 0;
+    } catch (...) {
+        return false;
     }
-
-    size_t len_diff = a_exported ^ b_exported;
-    for (size_t i = 0; i < sizeof(size_t); ++i) {
-        result |= static_cast<unsigned char>((len_diff >> (i * 8)) & 0xFF);
-    }
-
-    const int a_sgn = mpz_sgn(a.get_mpz_t());
-    const int b_sgn = mpz_sgn(b.get_mpz_t());
-    result |= static_cast<unsigned char>((a_sgn - b_sgn) != 0);
-
-    OPENSSL_cleanse(a_padded.data(), max_bytes);
-    OPENSSL_cleanse(b_padded.data(), max_bytes);
-
-    return result == 0;
 }
 
 bool BayerGrothShuffle::constantTimeEquals(const unsigned char* a, size_t a_len, const unsigned char* b, size_t b_len) noexcept {
@@ -635,6 +651,10 @@ mpz_class BayerGrothShuffle::computeChallenge(
         throw std::runtime_error("Failed to update EVP digest");
     }
 
+    // A's outer size is framed here as `n`, before the public key. B and D
+    // frame their outer sizes inline below; the placement difference is
+    // cosmetic (the byte stream is unambiguous either way) and the layout
+    // is pinned by the known-answer tests, so it must not change.
     size_t n = proof.A.size();
     digestSizeT(evpCtx.get(), n);
 
@@ -859,8 +879,25 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
         output[i] = std::move(ct);
     }
 
-    // S is a local secret: clear it when this scope exits.
+    // S is a local secret (the commitment exponents): wipe it when this
+    // scope exits on *every* path, including a computeChallenge() or
+    // computeResponses() failure -- clearing only on the success path below
+    // would leave the exponents resident in freed heap memory after a throw.
+    struct SecretMatrixGuard {
+        std::vector<std::vector<mpz_class>>& matrix;
+        explicit SecretMatrixGuard(std::vector<std::vector<mpz_class>>& m) noexcept : matrix(m) {}
+        ~SecretMatrixGuard() noexcept {
+            for (auto& row : matrix) {
+                for (auto& val : row) {
+                    secureClearMpz(val);
+                }
+            }
+        }
+        SecretMatrixGuard(const SecretMatrixGuard&) = delete;
+        SecretMatrixGuard& operator=(const SecretMatrixGuard&) = delete;
+    };
     std::vector<std::vector<mpz_class>> S_matrix = generateCommitments(pk, n, proof);
+    const SecretMatrixGuard s_guard(S_matrix);
     mpz_class challenge = computeChallenge(pk, input, output, permutation, proof);
 
     mpz_class sum_output_rand = ZERO;
@@ -874,13 +911,7 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     mpz_class expected_sum_z1 = modAdd(sum_output_rand, modMul(challenge, sum_input_rand, pk.q), pk.q);
 
     computeResponses(pk, S_matrix, randomness, outputRand, permutation, challenge, proof);
-
-    for (auto& row : S_matrix) {
-        for (auto& val : row) {
-            secureClearMpz(val);
-        }
-    }
-    S_matrix.clear();
+    // S_matrix is wiped by s_guard when this function returns.
 
     mpz_class sum_z1 = ZERO;
     for (size_t i = 1; i < n; ++i) {
@@ -1173,7 +1204,10 @@ bool BayerGrothShuffle::verify(
             return false;
         }
     }
-    {
+    // The seen-vector allocation is inside a try block like the hashing and
+    // equation checks below: verify() is noexcept, so an allocation failure
+    // here must fail closed (return false), not terminate.
+    try {
         std::vector<bool> seen(n, false);
         for (size_t p : permutation) {
             if (p >= n || seen[p]) {
@@ -1181,6 +1215,8 @@ bool BayerGrothShuffle::verify(
             }
             seen[p] = true;
         }
+    } catch (...) {
+        return false;
     }
 
     mpz_class challenge;

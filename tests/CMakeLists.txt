@@ -43,7 +43,7 @@ if(BG12_TEST_INSTALL_PREFIX_DEFAULT)
     message(STATUS "Skipping test install (default install prefix); "
                    "pass -DCMAKE_INSTALL_PREFIX=<dir> to include tests")
 else()
-    install(TARGETS ${BG12_TEST_TARGETS} RUNTIME DESTINATION bin)
+    install(TARGETS ${BG12_TEST_TARGETS} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 # Regression test for the guard above: configure a scratch build tree with
