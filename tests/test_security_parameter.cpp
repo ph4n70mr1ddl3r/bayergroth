@@ -6,44 +6,27 @@
 
 using namespace BayerGroth;
 
-namespace {
-
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        f();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
-} // namespace
-
 int main()
 {
     bool ok = true;
 
     // Constructor bounds: [256, 4096] accepted, anything outside rejected.
-    ok &= check(throwsInvalidArgument([] {
+    ok &= check(throwsAs<std::invalid_argument>([] {
                     BayerGrothShuffle bad(255);
                     (void) bad;
                 }),
                 "security parameter 255 is rejected");
-    ok &= check(throwsInvalidArgument([] {
+    ok &= check(throwsAs<std::invalid_argument>([] {
                     BayerGrothShuffle bad(4097);
                     (void) bad;
                 }),
                 "security parameter 4097 is rejected");
-    ok &= check(throwsInvalidArgument([] {
+    ok &= check(throwsAs<std::invalid_argument>([] {
                     BayerGrothShuffle bad(0);
                     (void) bad;
                 }),
                 "security parameter 0 is rejected");
-    ok &= check(throwsInvalidArgument([] {
+    ok &= check(throwsAs<std::invalid_argument>([] {
                     BayerGrothShuffle bad(-256);
                     (void) bad;
                 }),

@@ -8,19 +8,6 @@ using namespace BayerGroth;
 
 namespace {
 
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        f();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
 // Builds a key whose p is just above the 16384-bit cap. p itself need not
 // be prime for this test: the size cap is checked before any primality
 // work, so rejection here proves the cap fires first (building a genuine
@@ -57,13 +44,15 @@ bool checkOversizedRejected(BayerGrothShuffle &shuffler, const PublicKey &pk, co
     const std::string prefix = label;
 
     bool ok = true;
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.encrypt(pk, mpz_class(5)); }),
+    ok &= check(throwsAs<std::invalid_argument>([&] { (void) shuffler.encrypt(pk, mpz_class(5)); }),
                 (prefix + ": encrypt rejects the over-cap key").c_str());
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.decrypt(pk, mpz_class(3), ct); }),
-                (prefix + ": decrypt rejects the over-cap key").c_str());
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.reEncrypt(pk, ct, mpz_class(2)); }),
-                (prefix + ": reEncrypt rejects the over-cap key").c_str());
-    ok &= check(throwsInvalidArgument([&] {
+    ok &= check(
+        throwsAs<std::invalid_argument>([&] { (void) shuffler.decrypt(pk, mpz_class(3), ct); }),
+        (prefix + ": decrypt rejects the over-cap key").c_str());
+    ok &= check(
+        throwsAs<std::invalid_argument>([&] { (void) shuffler.reEncrypt(pk, ct, mpz_class(2)); }),
+        (prefix + ": reEncrypt rejects the over-cap key").c_str());
+    ok &= check(throwsAs<std::invalid_argument>([&] {
                     ShuffleProof proof;
                     (void) shuffler.shuffle(pk, {ct}, {mpz_class(2)}, {0}, proof);
                 }),

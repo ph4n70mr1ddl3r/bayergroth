@@ -6,23 +6,6 @@
 
 using namespace BayerGroth;
 
-namespace {
-
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        f();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
-} // namespace
-
 int main()
 {
     BayerGrothShuffle shuffler(256);
@@ -76,9 +59,11 @@ int main()
                     "subgroup test agrees with the x^q == 1 definition on sampled elements");
     }
 
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.decrypt(pk, key.sk, bad_a); }),
-                "decrypt rejects a outside the order-q subgroup");
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.reEncrypt(pk, bad_a, mpz_class(3)); }),
+    ok &=
+        check(throwsAs<std::invalid_argument>([&] { (void) shuffler.decrypt(pk, key.sk, bad_a); }),
+              "decrypt rejects a outside the order-q subgroup");
+    ok &= check(throwsAs<std::invalid_argument>(
+                    [&] { (void) shuffler.reEncrypt(pk, bad_a, mpz_class(3)); }),
                 "reEncrypt rejects a outside the order-q subgroup");
 
     // shuffle() and verify() must reject the same component in the input.
@@ -88,7 +73,7 @@ int main()
 
     std::vector<Ciphertext> bad_input = input;
     bad_input[0].a = outside_subgroup;
-    ok &= check(throwsInvalidArgument([&] {
+    ok &= check(throwsAs<std::invalid_argument>([&] {
                     ShuffleProof proof;
                     (void) shuffler.shuffle(pk, bad_input, randomness, permutation, proof);
                 }),

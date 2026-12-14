@@ -6,23 +6,6 @@
 #include <stdexcept>
 #include <vector>
 
-namespace {
-
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        f();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
-} // namespace
-
 int main()
 {
     bool ok = true;
@@ -32,9 +15,9 @@ int main()
     // been written: a caller that ignores the failure would go on to use
     // whatever bytes were already in its buffer (uninitialized or zero)
     // as if they were CSPRNG output.
-    ok &= check(throwsInvalidArgument([] { getRandomBytesFromDevice(nullptr, 5); }),
+    ok &= check(throwsAs<std::invalid_argument>([] { getRandomBytesFromDevice(nullptr, 5); }),
                 "nullptr buffer with size 5 throws std::invalid_argument");
-    ok &= check(throwsInvalidArgument([] { getRandomBytesFromDevice(nullptr, 1); }),
+    ok &= check(throwsAs<std::invalid_argument>([] { getRandomBytesFromDevice(nullptr, 1); }),
                 "nullptr buffer with size 1 throws std::invalid_argument");
 
     // Null with size 0 requests no bytes at all, so it stays a no-op

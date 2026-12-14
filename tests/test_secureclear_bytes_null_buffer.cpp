@@ -6,23 +6,6 @@
 #include <stdexcept>
 #include <vector>
 
-namespace {
-
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        f();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
-} // namespace
-
 int main()
 {
     bool ok = true;
@@ -35,9 +18,9 @@ int main()
     // gone from memory while the real buffer still holds it. This
     // mirrors the contract of the sibling (buffer, size) helper
     // getRandomBytesFromDevice in the same header.
-    ok &= check(throwsInvalidArgument([] { secureClearBytes(nullptr, 32); }),
+    ok &= check(throwsAs<std::invalid_argument>([] { secureClearBytes(nullptr, 32); }),
                 "nullptr buffer with size 32 throws std::invalid_argument");
-    ok &= check(throwsInvalidArgument([] { secureClearBytes(nullptr, 1); }),
+    ok &= check(throwsAs<std::invalid_argument>([] { secureClearBytes(nullptr, 1); }),
                 "nullptr buffer with size 1 throws std::invalid_argument");
 
     // Null with size 0 clears nothing, so it stays a no-op (an empty

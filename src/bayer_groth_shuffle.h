@@ -123,8 +123,8 @@ class BayerGrothShuffle {
                                              const ShuffleProof &proof) const noexcept(false);
 
     // All mod* helpers return the canonical residue in [0, mod). A
-    // non-positive modulus (or, for modExp, a negative exponent) yields 0
-    // instead of trapping; modInv/modDiv throw instead.
+    // non-positive modulus yields 0 instead of trapping (modExp also
+    // returns 0 for a negative exponent); modInv/modDiv throw instead.
     [[nodiscard]] static mpz_class modExp(const mpz_class &base, const mpz_class &exp,
                                           const mpz_class &mod) noexcept;
     [[nodiscard]] static mpz_class modInv(const mpz_class &a, const mpz_class &mod) noexcept(false);

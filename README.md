@@ -54,7 +54,7 @@ Limitations — read before relying on this:
   non-secret permutations.
 - Modular helpers normalize into `[0, mod)`; `modExp`/`modAdd`/`modSub`/
   `modMul` return `0` for a non-positive modulus instead of trapping
-  (`modExp` also returns `0` for a negative exponent or modulus `1`), while
+  (`modExp` also returns `0` for a negative exponent), while
   `modInv`/`modDiv` throw `std::invalid_argument` for a zero operand or
   non-positive modulus and `std::runtime_error` when no inverse exists.
 - In the two-player demo, both players run in one process, so the secrecy
@@ -175,7 +175,8 @@ deliberately performs no key-size validation, only `q > 1` — see its API
 note below.)
 
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
-  `h = g^sk`)
+  `h = g^sk`; returned by value — `KeyPair` is move-only, so callers move
+  it into place rather than copying)
 - `encrypt(pk, message)` — message domain `[1, p)`; `decrypt(pk, sk, ct)`
   (sk domain `[1, q)`; `sk == 1` is in-domain as an operand but is never
   the matching key for an accepted `pk`, because `h == g` keys are
@@ -262,11 +263,12 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull
 request (pinned runner `ubuntu-24.04` and actions pinned by SHA): a
 clang-format check (pinned `clang-format-18`, covering every source file
 under `src/`, `apps/`, and `tests/` by construction), Release builds with
-the full CTest suite and the demo app under both GCC and clang++, a
-package job that installs the library and builds/runs a versioned
-`find_package(BayerGrothShuffle 1.0)` consumer including both installed
-headers (without pkg-config, exercising the GMP fallback path), a
-library-only shared build (`BUILD_TESTING=OFF`, `BUILD_SHARED_LIBS=ON`),
+the full CTest suite and the demo app under both GCC and clang++ (the GCC
+job enables `BG12_WARNINGS_AS_ERRORS`, so a new compiler warning fails
+that job), a package job that installs the library and builds/runs a
+versioned `find_package(BayerGrothShuffle 1.0)` consumer including both
+installed headers (without pkg-config, exercising the GMP fallback path),
+a library-only shared build (`BUILD_TESTING=OFF`, `BUILD_SHARED_LIBS=ON`),
 and a Debug build under AddressSanitizer and UndefinedBehaviorSanitizer
 running the suite.
 

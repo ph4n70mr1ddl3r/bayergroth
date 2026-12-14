@@ -1,26 +1,9 @@
 #include "bayer_groth_shuffle.h"
 #include "test_support.h"
-#include <functional>
 #include <iostream>
 #include <stdexcept>
 
 using namespace BayerGroth;
-
-namespace {
-
-bool throwsInvalidArgument(const std::function<void()> &fn)
-{
-    try {
-        fn();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
-} // namespace
 
 int main()
 {
@@ -37,15 +20,17 @@ int main()
     // redraw-on-zero loop would spin forever on limit <= 1. Like
     // modInv/modDiv, this throwing helper must reject the degenerate
     // limit with std::invalid_argument.
-    ok &= check(
-        throwsInvalidArgument([] { (void) BayerGrothShuffle::getSecureRandom(mpz_class(0)); }),
-        "getSecureRandom(0) throws invalid_argument instead of returning 0");
-    ok &= check(
-        throwsInvalidArgument([] { (void) BayerGrothShuffle::getSecureRandom(mpz_class(-100)); }),
-        "getSecureRandom(-100) throws invalid_argument instead of returning 0");
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.generateRandomNumber(mpz_class(0)); }),
+    ok &= check(throwsAs<std::invalid_argument>(
+                    [] { (void) BayerGrothShuffle::getSecureRandom(mpz_class(0)); }),
+                "getSecureRandom(0) throws invalid_argument instead of returning 0");
+    ok &= check(throwsAs<std::invalid_argument>(
+                    [] { (void) BayerGrothShuffle::getSecureRandom(mpz_class(-100)); }),
+                "getSecureRandom(-100) throws invalid_argument instead of returning 0");
+    ok &= check(throwsAs<std::invalid_argument>(
+                    [&] { (void) shuffler.generateRandomNumber(mpz_class(0)); }),
                 "generateRandomNumber(0) throws invalid_argument");
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.generateRandomNumber(mpz_class(-1)); }),
+    ok &= check(throwsAs<std::invalid_argument>(
+                    [&] { (void) shuffler.generateRandomNumber(mpz_class(-1)); }),
                 "generateRandomNumber(-1) throws invalid_argument");
 
     // limit == 1 is not degenerate: [0, 1) contains exactly one value.

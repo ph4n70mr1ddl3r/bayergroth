@@ -5,23 +5,6 @@
 
 using namespace CardShuffle;
 
-namespace {
-
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        f();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
-} // namespace
-
 int main()
 {
     bool ok = true;
@@ -31,22 +14,22 @@ int main()
     // must surface exactly that validation instead of silently accepting an
     // out-of-range parameter that would only blow up at key generation time
     // (or worse, generate an undersized key).
-    ok &= check(throwsInvalidArgument([] {
+    ok &= check(throwsAs<std::invalid_argument>([] {
                     TwoPlayerCardShuffle bad(255);
                     (void) bad;
                 }),
                 "TwoPlayerCardShuffle(255) is rejected");
-    ok &= check(throwsInvalidArgument([] {
+    ok &= check(throwsAs<std::invalid_argument>([] {
                     TwoPlayerCardShuffle bad(4097);
                     (void) bad;
                 }),
                 "TwoPlayerCardShuffle(4097) is rejected");
-    ok &= check(throwsInvalidArgument([] {
+    ok &= check(throwsAs<std::invalid_argument>([] {
                     TwoPlayerCardShuffle bad(0);
                     (void) bad;
                 }),
                 "TwoPlayerCardShuffle(0) is rejected");
-    ok &= check(throwsInvalidArgument([] {
+    ok &= check(throwsAs<std::invalid_argument>([] {
                     TwoPlayerCardShuffle bad(-256);
                     (void) bad;
                 }),

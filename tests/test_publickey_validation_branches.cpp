@@ -10,19 +10,6 @@ using namespace BayerGroth;
 
 namespace {
 
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        f();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
 // isValidPublicKey() is a conjunction of many independent checks; the
 // size-floor/cap tests (test_weak_public_key, test_oversized_public_key)
 // only prove the size branches fire. Deleting any single structural check
@@ -35,7 +22,7 @@ bool rejectsEverywhere(BayerGrothShuffle &shuffler, const PublicKey &pk, const C
 {
     const std::string prefix = label;
     bool ok = true;
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.encrypt(pk, mpz_class(5)); }),
+    ok &= check(throwsAs<std::invalid_argument>([&] { (void) shuffler.encrypt(pk, mpz_class(5)); }),
                 (prefix + ": encrypt rejects").c_str());
     ShuffleProof proof;
     ok &=

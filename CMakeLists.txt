@@ -13,6 +13,16 @@ if(BG12_ENABLE_WARNINGS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+# Off by default for end users; CI turns it on for the GCC job so a new
+# warning fails that job instead of rotting silently (warnings are still
+# printed in every configuration). Only the GCC CI job enables it: the
+# clang job's compiler is unpinned, and a future clang release adding a
+# new warning category would break CI on an unrelated change.
+option(BG12_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+if(BG12_WARNINGS_AS_ERRORS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+    add_compile_options(-Werror)
+endif()
+
 # Crypto component only: bg12_core links OpenSSL::Crypto (see src/), and
 # the installed package config requests the same component, so build-time
 # and consumer-time OpenSSL requirements cannot drift.

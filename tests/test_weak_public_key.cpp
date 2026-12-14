@@ -10,19 +10,6 @@ using namespace BayerGroth;
 
 namespace {
 
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        f();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
 // Builds a structurally valid ElGamal key under the safe prime p = 2q + 1:
 // g = 4 is a quadratic residue (hence in the order-q subgroup, and != 1 for
 // p > 3, so it has order q), h = g^3 corresponds to secret key 3. Everything
@@ -81,13 +68,15 @@ bool checkWeakKeyRejected(BayerGrothShuffle &shuffler, const PublicKey &pk, cons
     const std::string prefix = label;
 
     bool ok = true;
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.encrypt(pk, mpz_class(5)); }),
+    ok &= check(throwsAs<std::invalid_argument>([&] { (void) shuffler.encrypt(pk, mpz_class(5)); }),
                 (prefix + ": encrypt rejects the below-floor key").c_str());
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.decrypt(pk, mpz_class(3), ct); }),
-                (prefix + ": decrypt rejects the below-floor key").c_str());
-    ok &= check(throwsInvalidArgument([&] { (void) shuffler.reEncrypt(pk, ct, mpz_class(2)); }),
-                (prefix + ": reEncrypt rejects the below-floor key").c_str());
-    ok &= check(throwsInvalidArgument([&] {
+    ok &= check(
+        throwsAs<std::invalid_argument>([&] { (void) shuffler.decrypt(pk, mpz_class(3), ct); }),
+        (prefix + ": decrypt rejects the below-floor key").c_str());
+    ok &= check(
+        throwsAs<std::invalid_argument>([&] { (void) shuffler.reEncrypt(pk, ct, mpz_class(2)); }),
+        (prefix + ": reEncrypt rejects the below-floor key").c_str());
+    ok &= check(throwsAs<std::invalid_argument>([&] {
                     ShuffleProof proof;
                     (void) shuffler.shuffle(pk, {ct}, {mpz_class(2)}, {0}, proof);
                 }),

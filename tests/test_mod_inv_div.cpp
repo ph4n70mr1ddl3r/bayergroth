@@ -5,36 +5,6 @@
 
 using namespace BayerGroth;
 
-namespace {
-
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        const mpz_class sink = f();
-        (void) sink;
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-    }
-    return false;
-}
-
-template<typename F>
-bool throwsRuntimeError(F &&f)
-{
-    try {
-        const mpz_class sink = f();
-        (void) sink;
-    } catch (const std::runtime_error &) {
-        return true;
-    } catch (...) {
-    }
-    return false;
-}
-
-} // namespace
-
 int main()
 {
     bool ok = true;
@@ -55,15 +25,16 @@ int main()
     // modInv failures: zero operand and non-positive modulus are invalid
     // arguments; a non-invertible pair (gcd != 1) is a runtime error.
     {
-        ok &= check(throwsInvalidArgument([] { return BayerGrothShuffle::modInv(0, 7); }),
+        ok &= check(throwsAs<std::invalid_argument>([] { return BayerGrothShuffle::modInv(0, 7); }),
                     "modInv(0, 7) throws std::invalid_argument");
-        ok &= check(throwsInvalidArgument([] { return BayerGrothShuffle::modInv(1, 0); }),
+        ok &= check(throwsAs<std::invalid_argument>([] { return BayerGrothShuffle::modInv(1, 0); }),
                     "modInv(1, 0) throws std::invalid_argument");
-        ok &= check(throwsInvalidArgument([] { return BayerGrothShuffle::modInv(1, -7); }),
-                    "modInv(1, -7) throws std::invalid_argument");
-        ok &= check(throwsRuntimeError([] { return BayerGrothShuffle::modInv(2, 4); }),
+        ok &=
+            check(throwsAs<std::invalid_argument>([] { return BayerGrothShuffle::modInv(1, -7); }),
+                  "modInv(1, -7) throws std::invalid_argument");
+        ok &= check(throwsAs<std::runtime_error>([] { return BayerGrothShuffle::modInv(2, 4); }),
                     "modInv(2, 4) throws std::runtime_error (no inverse)");
-        ok &= check(throwsRuntimeError([] { return BayerGrothShuffle::modInv(6, 9); }),
+        ok &= check(throwsAs<std::runtime_error>([] { return BayerGrothShuffle::modInv(6, 9); }),
                     "modInv(6, 9) throws std::runtime_error (gcd 3)");
     }
 
@@ -78,11 +49,13 @@ int main()
     // modDiv failures mirror modInv: zero divisor / bad modulus are invalid
     // arguments, a non-invertible divisor is a runtime error.
     {
-        ok &= check(throwsInvalidArgument([] { return BayerGrothShuffle::modDiv(1, 0, 7); }),
-                    "modDiv(1, 0, 7) throws std::invalid_argument");
-        ok &= check(throwsInvalidArgument([] { return BayerGrothShuffle::modDiv(1, 1, 0); }),
-                    "modDiv(1, 1, 0) throws std::invalid_argument");
-        ok &= check(throwsRuntimeError([] { return BayerGrothShuffle::modDiv(1, 2, 4); }),
+        ok &= check(
+            throwsAs<std::invalid_argument>([] { return BayerGrothShuffle::modDiv(1, 0, 7); }),
+            "modDiv(1, 0, 7) throws std::invalid_argument");
+        ok &= check(
+            throwsAs<std::invalid_argument>([] { return BayerGrothShuffle::modDiv(1, 1, 0); }),
+            "modDiv(1, 1, 0) throws std::invalid_argument");
+        ok &= check(throwsAs<std::runtime_error>([] { return BayerGrothShuffle::modDiv(1, 2, 4); }),
                     "modDiv(1, 2, 4) throws std::runtime_error (no inverse)");
     }
 

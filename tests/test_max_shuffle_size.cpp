@@ -7,23 +7,6 @@
 
 using namespace BayerGroth;
 
-namespace {
-
-template<typename F>
-bool throwsInvalidArgument(F &&f)
-{
-    try {
-        f();
-    } catch (const std::invalid_argument &) {
-        return true;
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-
-} // namespace
-
 int main()
 {
     BayerGrothShuffle shuffler(256);
@@ -47,7 +30,7 @@ int main()
         for (size_t i = 0; i < kOverCap; ++i) {
             permutation[i] = i;
         }
-        ok &= check(throwsInvalidArgument([&] {
+        ok &= check(throwsAs<std::invalid_argument>([&] {
                         ShuffleProof proof;
                         (void) shuffler.shuffle(pk, input, randomness, permutation, proof);
                     }),
