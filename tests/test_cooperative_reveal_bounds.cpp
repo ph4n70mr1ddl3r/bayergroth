@@ -35,8 +35,9 @@ int main() {
         proto.initializePlayers("Alice", "Bob");
         proto.setupDeck();
         proto.player1Shuffle();
-        proto.player2VerifyAndShuffle();
-        proto.player1Verify();
+        ok &= check(proto.player2VerifyAndShuffle(),
+                    "setup: player2VerifyAndShuffle succeeds before bounds probes");
+        ok &= check(proto.player1Verify(), "setup: player1Verify succeeds before bounds probes");
         Card card;
         ok &= check(!proto.cooperativeReveal(-1, card),
                     "cooperativeReveal rejects negative position");
@@ -50,8 +51,9 @@ int main() {
         proto.initializePlayers("Alice", "Bob");
         proto.setupDeck();
         proto.player1Shuffle();
-        proto.player2VerifyAndShuffle();
-        proto.player1Verify();
+        ok &= check(proto.player2VerifyAndShuffle(),
+                    "setup: player2VerifyAndShuffle succeeds before sanity reveal");
+        ok &= check(proto.player1Verify(), "setup: player1Verify succeeds before sanity reveal");
         Card card;
         bool revealed = proto.cooperativeReveal(0, card);
         ok &= check(revealed, "cooperativeReveal succeeds for a valid initialized deck position");

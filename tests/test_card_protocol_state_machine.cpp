@@ -68,6 +68,35 @@ int main() {
                     "revealAllCards reports success for a complete deck");
     }
 
+    // Re-initializing the players replaces both key pairs; a deck encrypted
+    // under the previous joint key would be undecryptable, so the deck and
+    // its verification lock must be dropped rather than left behind.
+    {
+        TwoPlayerCardShuffle proto(256);
+        proto.initializePlayers("Alice", "Bob");
+        proto.setupDeck();
+        proto.player1Shuffle();
+        ok &= check(proto.player2VerifyAndShuffle(),
+                    "re-init scenario: player2VerifyAndShuffle succeeds");
+        ok &= check(proto.player1Verify(), "re-init scenario: player1Verify succeeds");
+        Card card;
+        ok &= check(proto.cooperativeReveal(0, card),
+                    "re-init scenario: reveal works before re-initialization");
+
+        proto.initializePlayers("Alice2", "Bob2");
+        ok &= check(!proto.cooperativeReveal(0, card),
+                    "cooperativeReveal locked after re-initialization drops the verified deck");
+        bool threw = false;
+        try {
+            proto.player1Shuffle();
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        ok &= check(threw, "player1Shuffle after re-initialization throws (no deck)");
+        ok &= check(!proto.player1Verify(),
+                    "player1Verify after re-initialization finds no player 2 round");
+    }
+
     std::cout << (ok ? "All card protocol state machine tests passed"
                      : "Card protocol state machine tests FAILED")
               << std::endl;

@@ -60,11 +60,11 @@ public:
     void initializePlayers(const std::string& player1Name, const std::string& player2Name);
     void setupDeck();
     void player1Shuffle();
-    bool player2VerifyAndShuffle();
-    bool player1Verify();
-    bool cooperativeReveal(int position, Card& card);
+    [[nodiscard]] bool player2VerifyAndShuffle();
+    [[nodiscard]] bool player1Verify();
+    [[nodiscard]] bool cooperativeReveal(int position, Card& card);
     // Reveals every position; returns false if any card failed to reveal.
-    bool revealAllCards();
+    [[nodiscard]] bool revealAllCards();
 
 private:
     BayerGroth::BayerGrothShuffle shuffler;

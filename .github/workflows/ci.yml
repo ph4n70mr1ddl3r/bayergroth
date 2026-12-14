@@ -22,7 +22,7 @@ jobs:
         run: cmake --build build -j
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -j
 
       - name: Run demo
         run: ./build/apps/bg12_card_shuffle
@@ -48,4 +48,4 @@ jobs:
         run: cmake --build build-asan -j
 
       - name: Test under sanitizers
-        run: ctest --test-dir build-asan --output-on-failure
+        run: ctest --test-dir build-asan --output-on-failure -j

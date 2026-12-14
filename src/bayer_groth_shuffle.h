@@ -151,14 +151,17 @@ private:
     [[nodiscard]] static Ciphertext reEncryptUnchecked(
         const PublicKey& pk, const Ciphertext& ct, const mpz_class& r);
 
-    // Builds the n x n A/B/D matrices into `proof` and returns the secret
-    // exponent matrix S. The caller owns S (and clears it); keeping it out of
-    // a member makes instances reentrant and shuffle() usable from multiple
-    // threads.
-    [[nodiscard]] std::vector<std::vector<mpz_class>> generateCommitments(
+    // Builds the n x n A/B/D matrices into `proof` and fills the caller's
+    // secret exponent matrix S (kept out of a member so instances stay
+    // reentrant and shuffle() usable from multiple threads). Taking S as
+    // an out-parameter lets the caller guard it from the first draw, so a
+    // throw part-way through generation still wipes the partially filled
+    // exponents instead of leaving them in freed heap memory.
+    void generateCommitments(
         const PublicKey& pk,
         size_t n,
-        ShuffleProof& proof);
+        ShuffleProof& proof,
+        std::vector<std::vector<mpz_class>>& S_matrix);
 
     void computeResponses(
         const PublicKey& pk,

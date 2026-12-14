@@ -189,11 +189,11 @@ void TwoPlayerCardShuffle::player1Shuffle() {
 
     ShuffleRound round;
     round.playerIndex = 0;
-    round.proof = proof;
+    round.proof = std::move(proof);
     round.permutation = permutation;
     round.inputCards = inputCards;
     round.outputCards = deckState.encryptedCards;
-    deckState.shuffleHistory.push_back(round);
+    deckState.shuffleHistory.push_back(std::move(round));
 
     deckState.currentPlayerIndex = 1;
 
@@ -255,13 +255,15 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
 
     ShuffleRound round;
     round.playerIndex = 1;
-    round.proof = proof;
+    round.proof = std::move(proof);
     round.permutation = permutation;
     round.inputCards = shuffleInput;
     round.outputCards = outputCards;
-    deckState.shuffleHistory.push_back(round);
+    deckState.shuffleHistory.push_back(std::move(round));
 
-    deckState.encryptedCards = outputCards;
+    // The round and the live deck must hold the same output ciphertexts:
+    // copy them out of the stored round, which now owns the only copy.
+    deckState.encryptedCards = deckState.shuffleHistory.back().outputCards;
 
     deckState.currentPlayerIndex = 0;
     deckState.finalVerified = false;
@@ -455,6 +457,12 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair& key
     }
     if (!g1_in_range || !g2_in_range) {
         std::cout << "ERROR: Generator g is not in the valid range" << std::endl;
+    }
+    if (!h1_matches) {
+        std::cout << "ERROR: Player 1's secret key does not match their public key" << std::endl;
+    }
+    if (!h2_matches) {
+        std::cout << "ERROR: Player 2's secret key does not match their public key" << std::endl;
     }
     if (!joint_h_valid) {
         std::cout << "ERROR: Joint public key h is the identity" << std::endl;

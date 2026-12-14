@@ -594,15 +594,17 @@ bool BayerGrothShuffle::constantTimeEquals(const unsigned char* a, size_t a_len,
     return result == 0;
 }
 
-std::vector<std::vector<mpz_class>> BayerGrothShuffle::generateCommitments(
+void BayerGrothShuffle::generateCommitments(
     const PublicKey& pk,
     size_t n,
-    ShuffleProof& proof) {
+    ShuffleProof& proof,
+    std::vector<std::vector<mpz_class>>& S_matrix) {
 
     // assign() (not resize()) so every row is replaced: a reused proof from a
-    // differently sized shuffle must not keep stale rows. The secret matrix
-    // S is returned to the caller, who clears it after computing responses.
-    std::vector<std::vector<mpz_class>> S_matrix(n, std::vector<mpz_class>(n));
+    // differently sized shuffle must not keep stale rows. S is the caller's
+    // matrix, filled in place so the caller can guard (wipe) it from the
+    // first draw; a throw here leaves a partially filled, still-guarded S.
+    S_matrix.assign(n, std::vector<mpz_class>(n));
     proof.A.assign(n, std::vector<mpz_class>(n));
     proof.B.assign(n, std::vector<mpz_class>(n));
     proof.D.assign(n, std::vector<mpz_class>(n));
@@ -623,7 +625,6 @@ std::vector<std::vector<mpz_class>> BayerGrothShuffle::generateCommitments(
             proof.D[i][j] = modMul(proof.A[i][j], proof.B[i][j], pk.p);
         }
     }
-    return S_matrix;
 }
 
 mpz_class BayerGrothShuffle::computeChallenge(
@@ -896,8 +897,13 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
         SecretMatrixGuard(const SecretMatrixGuard&) = delete;
         SecretMatrixGuard& operator=(const SecretMatrixGuard&) = delete;
     };
-    std::vector<std::vector<mpz_class>> S_matrix = generateCommitments(pk, n, proof);
+    // S is guarded before generateCommitments() fills it in place, so a
+    // throw mid-generation (e.g. a CSPRNG failure) still wipes the
+    // partially filled exponents instead of leaving them in freed heap.
+    std::vector<std::vector<mpz_class>> S_matrix;
     const SecretMatrixGuard s_guard(S_matrix);
+    generateCommitments(pk, n, proof, S_matrix);
+
     mpz_class challenge = computeChallenge(pk, input, output, permutation, proof);
 
     mpz_class sum_output_rand = ZERO;
