@@ -13,7 +13,10 @@ if(BG12_ENABLE_WARNINGS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-find_package(OpenSSL REQUIRED)
+# Crypto component only: bg12_core links OpenSSL::Crypto (see src/), and
+# the installed package config requests the same component, so build-time
+# and consumer-time OpenSSL requirements cannot drift.
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 
 # Resolve GMP into the PkgConfig::GMP target. The logic lives in
 # cmake/BayerGrothGmp.cmake and is shared verbatim with the installed

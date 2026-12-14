@@ -103,11 +103,12 @@ TwoPlayerCardShuffle::~TwoPlayerCardShuffle() noexcept
     // KeyPair's destructor already clears sk; this is belt-and-braces in case
     // a member keypair is ever destroyed out from under us.
     secureClear(player1.keyPair.sk, player2.keyPair.sk);
-    // The long-lived permutation RNGs hold predictable state derived from
-    // the CSPRNG seeds; reseed from zero so the state is not left resident
-    // in freed heap memory after destruction.
-    player1.rng.seed(0x5EED);
-    player2.rng.seed(0x5EED);
+    // Note: the mt19937_64 states are NOT wiped here. A member destructor
+    // runs after this body, and reseeding a dying rng is pointless -- the
+    // state lives in the object, which is freed by member destruction
+    // regardless. If that ever matters (heap-resident state after free),
+    // the fix is a custom rng member type whose destructor zeroes its
+    // state, not a reseed in this destructor.
 }
 
 void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
@@ -127,9 +128,12 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
     // sk2 > 1 suffices; the joint-key identity check in
     // verifyKeyCompatibility() remains the backstop.
     mpz_class sk2_candidate;
+    // Guard the candidate from birth: it becomes player 2's secret key, so
+    // the copy that stays behind after the move into keyPair2.sk must be
+    // wiped on every exit path (including a throw from generateRandomNumber
+    // on a later iteration -- assignment happens before the re-draw).
+    const ScopedSecureClear sk2_guard(sk2_candidate);
     do {
-        // Guard the draw: the candidate is secret key material, so a throw
-        // from generateRandomNumber() must not leave a drawn value behind.
         sk2_candidate = shuffler.generateRandomNumber(keyPair2.pk.q);
     } while (sk2_candidate <= mpz_class(1));
     keyPair2.sk = sk2_candidate;
@@ -495,9 +499,12 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &key
     const BayerGroth::PublicKey &pk1 = keyPair1.pk;
     const BayerGroth::PublicKey &pk2 = keyPair2.pk;
 
-    bool p_match = shuffler.constantTimeEquals(pk1.p, pk2.p);
-    bool q_match = shuffler.constantTimeEquals(pk1.q, pk2.q);
-    bool g_match = shuffler.constantTimeEquals(pk1.g, pk2.g);
+    // p/q/g are public parameters, so plain equality is used (matching
+    // verifyEquations): constantTimeEquals is reserved for comparisons
+    // whose outcome could leak a secret (the g^sk checks below).
+    bool p_match = pk1.p == pk2.p;
+    bool q_match = pk1.q == pk2.q;
+    bool g_match = pk1.g == pk2.g;
 
     bool g1_in_range = pk1.g > mpz_class(1) && pk1.g < pk1.p;
     bool g2_in_range = pk2.g > mpz_class(1) && pk2.g < pk2.p;
@@ -505,8 +512,8 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &key
     mpz_class g1_q, g2_q;
     mpz_powm(g1_q.get_mpz_t(), pk1.g.get_mpz_t(), pk1.q.get_mpz_t(), pk1.p.get_mpz_t());
     mpz_powm(g2_q.get_mpz_t(), pk2.g.get_mpz_t(), pk2.q.get_mpz_t(), pk2.p.get_mpz_t());
-    bool g1_order = shuffler.constantTimeEquals(g1_q, mpz_class(1));
-    bool g2_order = shuffler.constantTimeEquals(g2_q, mpz_class(1));
+    bool g1_order = g1_q == mpz_class(1);
+    bool g2_order = g2_q == mpz_class(1);
     secureClear(g1_q, g2_q);
 
     mpz_class h1_g1, h2_g2;
@@ -519,7 +526,7 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &key
     // The joint key h_joint = h1*h2 must not be the identity: otherwise
     // encryption under the joint key would be m * 1 = m (plaintext).
     const mpz_class h_joint = shuffler.modMul(pk1.h, pk2.h, pk1.p);
-    const bool joint_h_valid = !shuffler.constantTimeEquals(h_joint, mpz_class(1));
+    const bool joint_h_valid = h_joint != mpz_class(1);
 
     bool compatible = p_match && q_match && g_match && g1_order && g2_order && g1_in_range &&
                       g2_in_range && h1_matches && h2_matches && joint_h_valid;

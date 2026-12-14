@@ -25,6 +25,8 @@ rules.ninja
 /build-*/
 */CMakeFiles/
 obj/
+CMakeUserPresets.json
+a.out
 
 # Compiled objects and libraries
 *.o
@@ -37,12 +39,16 @@ obj/
 *.dylib
 *.dll
 *.exe
+*.pdb
+*.lib
+*.exp
 .libs/
 
 # Downloaded dependency packages (dpkg-deb extracts, installer bundles)
 *.deb
 
 # Editor/IDE
+.vs/
 .vscode/
 .idea/
 *.swp
@@ -58,4 +64,6 @@ Thumbs.db
 *.tmp
 *.log
 core
+core.*
+vgcore.*
 .commandcode/

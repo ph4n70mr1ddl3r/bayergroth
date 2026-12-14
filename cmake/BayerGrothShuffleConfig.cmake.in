@@ -1,5 +1,13 @@
 @PACKAGE_INIT@
 
+# BayerGrothGmp.cmake (included below) uses find_path/find_library(..
+# REQUIRED ..), which needs CMake 3.18; fail with a clear message instead
+# of an unknown-argument error on older CMake.
+if(CMAKE_VERSION VERSION_LESS 3.18)
+    message(FATAL_ERROR
+        "BayerGrothShuffle requires CMake 3.18 or newer (found ${CMAKE_VERSION})")
+endif()
+
 include(CMakeFindDependencyMacro)
 find_dependency(OpenSSL REQUIRED COMPONENTS Crypto)
 

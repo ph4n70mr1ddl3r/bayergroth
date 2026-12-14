@@ -10,7 +10,6 @@ add_library(bg12_core
 target_include_directories(bg12_core
     PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 target_link_libraries(bg12_core
@@ -29,6 +28,8 @@ set_target_properties(bg12_core PROPERTIES
     OUTPUT_NAME "bg12_core"
 )
 
+# INCLUDES DESTINATION adds the install include dir to the exported
+# target, so no $<INSTALL_INTERFACE:...> entry is needed above.
 install(TARGETS bg12_core
     EXPORT bg12_targets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -37,9 +38,11 @@ install(TARGETS bg12_core
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
+# crypto_utils.h is deliberately NOT installed: it declares helpers in
+# the global namespace (getRandomBytesFromDevice, secureClear, ...)
+# meant for internal use. Tests include it via the build interface.
 install(FILES
     bayer_groth_shuffle.h
     card_shuffle_protocol.h
-    crypto_utils.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )

@@ -1,3 +1,6 @@
+# Verified with clang-format 18 (the version CI runs; see
+# .github/workflows/ci.yml). Bump both together: a different
+# clang-format major may reformat semantics this file relies on.
 ---
 Language: Cpp
 BasedOnStyle: LLVM

@@ -205,8 +205,11 @@ class BayerGrothShuffle {
     // ctx is an EVP_MD_CTX* (opaque here; the header does not pull in
     // <openssl/evp.h>). The .cpp casts it back.
     static void hashMpzToDigest(void *ctx, const mpz_class &value);
-    [[nodiscard]] static bool isValidPublicKey(const PublicKey &pk) noexcept;
-    [[nodiscard]] static bool isSafePrime(const mpz_class &p, const mpz_class &q) noexcept;
+    // Not noexcept: both allocate mpz_class temporaries, so bad_alloc must
+    // be able to propagate. isValidPublicKeyCached() catches it (verify()
+    // is noexcept and must fail closed); generateKeyPair() is noexcept(false).
+    [[nodiscard]] static bool isValidPublicKey(const PublicKey &pk) noexcept(false);
+    [[nodiscard]] static bool isSafePrime(const mpz_class &p, const mpz_class &q) noexcept(false);
 };
 
 // Sums of the byte lengths of the components' magnitudes; a zero component

@@ -13,16 +13,19 @@ concurrency:
 
 jobs:
   format:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # Pinned major version: an unpinned apt clang-format rolls with the
       # runner image, and a formatting-semantics change (or a dropped
       # config key) would break this job with no repo change. The pinned
       # version's output was verified against .clang-format; bump both
-      # together.
+      # together. Runner image and GitHub actions are likewise pinned
+      # (ubuntu-24.04, full commit SHAs with the major version in a
+      # trailing comment) for the same reason; apt package versions are
+      # the one input left floating (the runner image pins them).
       - name: Install clang-format (pinned)
         run: |
           sudo apt-get update
@@ -35,13 +38,13 @@ jobs:
             | xargs -0 clang-format-18 --dry-run --Werror
 
   build-and-test-clang:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Cache apt packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: /var/cache/apt/archives
           key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/ci.yml') }}
@@ -62,14 +65,17 @@ jobs:
       - name: Test
         run: ctest --test-dir build-clang --output-on-failure -j
 
+      - name: Run demo
+        run: ./build-clang/apps/bg12_card_shuffle
+
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Cache apt packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: /var/cache/apt/archives
           key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/ci.yml') }}
@@ -94,10 +100,10 @@ jobs:
         run: ./build/apps/bg12_card_shuffle
 
   package:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # Deliberately NO pkg-config here: this job exercises the
       # find_path/find_library GMP fallback in cmake/BayerGrothGmp.cmake
@@ -125,12 +131,13 @@ jobs:
           cat > "$RUNNER_TEMP/consumer/CMakeLists.txt" <<'EOF'
           cmake_minimum_required(VERSION 3.18)
           project(bg12_consumer LANGUAGES CXX)
-          find_package(BayerGrothShuffle REQUIRED)
+          find_package(BayerGrothShuffle 1.0 REQUIRED)
           add_executable(bg12_consumer main.cpp)
           target_link_libraries(bg12_consumer PRIVATE BayerGroth::bg12_core)
           EOF
           cat > "$RUNNER_TEMP/consumer/main.cpp" <<'EOF'
           #include "bayer_groth_shuffle.h"
+          #include "card_shuffle_protocol.h"
           #include <iostream>
           int main()
           {
@@ -151,13 +158,13 @@ jobs:
           "$RUNNER_TEMP/consumer/build/bg12_consumer"
 
   sanitizers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Cache apt packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: /var/cache/apt/archives
           key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/ci.yml') }}
@@ -181,3 +188,33 @@ jobs:
 
       - name: Test under sanitizers
         run: ctest --test-dir build-asan --output-on-failure -j
+
+  library-only-shared:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Cache apt packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-apt-
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libgmp-dev pkg-config
+
+      # Exercises the two build configurations no other job touches:
+      # BUILD_TESTING=OFF (library-only install) and BUILD_SHARED_LIBS=ON
+      # (the VERSION/SOVERSION machinery in src/CMakeLists.txt).
+      - name: Configure, build, and install (shared, no tests)
+        run: |
+          cmake -S . -B build-shared -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=ON \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/bg12-shared-install"
+          cmake --build build-shared -j
+          cmake --install build-shared

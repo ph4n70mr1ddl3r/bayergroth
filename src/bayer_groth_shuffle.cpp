@@ -209,7 +209,7 @@ void BayerGrothShuffle::hashMpzToDigest(void *ctx_void, const mpz_class &value)
     }
 }
 
-bool BayerGrothShuffle::isSafePrime(const mpz_class &p, const mpz_class &q) noexcept
+bool BayerGrothShuffle::isSafePrime(const mpz_class &p, const mpz_class &q) noexcept(false)
 {
     if (q <= ONE)
         return false;
@@ -226,7 +226,7 @@ bool BayerGrothShuffle::isSafePrime(const mpz_class &p, const mpz_class &q) noex
     return q_prime && p_prime;
 }
 
-bool BayerGrothShuffle::isValidPublicKey(const PublicKey &pk) noexcept
+bool BayerGrothShuffle::isValidPublicKey(const PublicKey &pk) noexcept(false)
 {
     if (pk.p <= 0 || pk.q <= 0 || pk.g <= 0 || pk.h <= 0)
         return false;

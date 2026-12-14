@@ -1,9 +1,12 @@
 # Bayer-Groth 2012 Shuffle Protocol
 
 A C++17 implementation of the Bayer-Groth shuffle ([Bayer & Groth, EUROCRYPT
-2012](https://eprint.iacr.org/2012/064)): a zero-knowledge proof that a list of
-ElGamal ciphertexts is a re-encrypted permutation of another list, without
-revealing the permutation.
+2012](https://eprint.iacr.org/2012/064)): a proof that a list of ElGamal
+ciphertexts is a re-encrypted permutation of another list under a
+verifier-claimed permutation (see *Limitations* below for how this differs
+from the paper's fully permutation-hiding protocol). Project/package name:
+`BayerGrothShuffle`; C++ namespace: `BayerGroth`; CMake target:
+`BayerGroth::bg12_core`.
 
 ## Overview
 
@@ -78,9 +81,12 @@ Limitations — read before relying on this:
   also rejected, so validation cost stays bounded against adversarial keys;
   honestly generated keys (at most 4096 bits) are unaffected.
 - Exponentiations use GMP `mpz_powm`, which is not constant-time; the
-  constant-time helpers cover comparisons only (and are used only where a
-  comparison outcome could leak a secret, e.g. `g^sk == h` at reveal;
-  public-value checks in `verify()` use plain equality). Do not expose
+  constant-time helpers cover comparisons only (`constantTimeEquals(mpz,
+  mpz)` and `constantTimeEquals(unsigned char*, size_t, unsigned char*,
+  size_t)`; both fail closed on null buffers with nonzero length and never
+  throw). They are used where a comparison outcome could leak a secret
+  (e.g. `g^sk == h` at reveal); public-value checks (`verify()`,
+  key-compatibility parameter checks) use plain equality. Do not expose
   secret-key exponentiations to a timing oracle.
 - `BayerGrothShuffle` instances memoize the last validated public key, so an
   instance is not thread-safe for concurrent validation. `shuffle` is
@@ -92,8 +98,12 @@ Limitations — read before relying on this:
 ## Building
 
 Prerequisites: CMake 3.18+, a C++17 compiler, OpenSSL (libcrypto headers),
-and GMP (including the C++ bindings, `gmpxx`). pkg-config is used when
-available to locate GMP; otherwise CMake falls back to `find_library`.
+and GMP (including the C++ bindings, `gmpxx`). POSIX (Linux/macOS) only:
+the `RAND_bytes` fallback in `crypto_utils.cpp` reads `/dev/urandom`, so
+there is no Windows path. pkg-config is used when available to locate GMP
+(and reports via a `STATUS` message when it falls back to `find_library`).
+Run clang-format 18 locally to match CI (newer majors may reformat
+differently; see `.clang-format`).
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -107,16 +117,21 @@ land in the source tree.
 
 ### Using it as a library
 
-Install, then consume via CMake:
+Install (current release 1.0.0; consuming requires CMake 3.18+), then
+consume via CMake:
 
 ```bash
 cmake --install build
 ```
 
 ```cmake
-find_package(BayerGrothShuffle REQUIRED)
+find_package(BayerGrothShuffle 1.0 REQUIRED)  # SameMajorVersion compatibility
 target_link_libraries(my_app PRIVATE BayerGroth::bg12_core)
 ```
+
+Only `bayer_groth_shuffle.h` and `card_shuffle_protocol.h` are installed as
+public headers; `crypto_utils.h` is an internal detail (global-namespace
+helpers) and is not shipped.
 
 ## Usage
 
@@ -144,7 +159,10 @@ bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
 
 `BayerGrothShuffle(securityParam = 256)` — security parameter in bits,
 256..4096. All randomness is drawn from the OS CSPRNG via
-`getSecureRandom()`; there is no seedable member RNG to misuse.
+`getSecureRandom()`; `BayerGrothShuffle` has no seedable member RNG to
+misuse (the card protocol's per-player `mt19937_64` is reseeded from the
+CSPRNG immediately before every shuffle; the GMP randstate used for the
+public prime search is seeded once from 64 CSPRNG bytes).
 `generateKeyPair()` produces a safe prime `p = 2q + 1` of exactly
 `securityParam` bits (`q` has `securityParam - 1` bits); the generator
 satisfies `g = e² mod p` for a uniform `e ∈ [2, q+1]`, so it always lies in
@@ -166,8 +184,10 @@ note below.)
   points accept any valid externally supplied key; `securityParam` only
   sizes keys this instance generates.
 - `shuffle(pk, input, randomness, permutation, proof)` → output ciphertexts;
-  `randomness` entries take values in `[0, q)`. Fills `proof` (which does
-  not contain the permutation).
+  `randomness` entries take values in `[0, q)`; requires `1 ≤ n ≤ 1000`
+  (throws `std::invalid_argument` outside — `verify()` instead returns
+  `false` for empty/oversized inputs, mirroring the cap). Fills `proof`
+  (which does not contain the permutation).
 - `verify(pk, input, output, permutation, proof)` → `bool`
 - `computeChallenge(pk, input, output, permutation, proof)` → Fiat-Shamir
   challenge. Raw transcript hash: requires only `q > 1` and performs no
@@ -176,13 +196,17 @@ note below.)
   that forge proofs from scratch.
 - `generateRandomNumber(limit)` → uniform draw from `[0, limit)` (the same
   CSPRNG draw as the static `getSecureRandom(limit)`, as an instance
-  method)
+  method; throws `std::invalid_argument` for `limit ≤ 0`, `limit == 1`
+  returns 0)
 - Static helpers: `modExp`, `modAdd`, `modSub`, `modMul`, `modInv`, `modDiv`,
   `getSecureRandom(limit)`, `generatePermutation(n, rng)` (callers drawing
   *secret* permutations must seed `rng` from a CSPRNG immediately before
   use; fixed seeds are fine only for non-secret permutations),
-  `constantTimeEquals(...)` (reserved for secret-derived comparisons;
-  public-value checks in `verify()` use plain equality)
+  `constantTimeEquals(mpz, mpz)` and
+  `constantTimeEquals(unsigned char*, size_t, unsigned char*, size_t)`
+  (both fail closed on null buffers with nonzero length; used for
+  secret-derived comparisons such as `g^sk == h` at reveal — public-value
+  checks in `verify()` use plain equality)
 - Free helpers: `estimateProofSize(proof)`, `estimateCiphertextSize(ct)`
   (sums of the byte lengths of the components' magnitudes; zero components
   contribute 0 bytes)
@@ -192,18 +216,25 @@ securely cleared on destruction and on move, so a moved-from `KeyPair` never
 retains a copy of `sk`),
 `Ciphertext { a, b }`, `ShuffleProof { A, B, D, z1..z10, t, u, d }`.
 
-Two-player protocol state machine: `setupDeck()` → `player1Shuffle()` →
+Two-player protocol (`TwoPlayerCardShuffle(securityParam = 256)`, forwarded
+to the internal shuffler) state machine: `initializePlayers(name1, name2)`
+(mandatory step 0 — `setupDeck()` throws `std::runtime_error` if players
+are not initialized) → `setupDeck()` → `player1Shuffle()` →
 `player2VerifyAndShuffle()` → `player1Verify()` (re-callable; requires
 player 2's round to be the latest) → `cooperativeReveal()` /
 `revealAllCards()` (returns `bool`: true iff every position revealed).
 Revealing is refused until `player1Verify()` has succeeded for the current
 deck state; any new shuffle — or a fresh `setupDeck()` — re-locks it.
-Out-of-order shuffle/verify calls are rejected.
+Out-of-order calls are rejected: `setupDeck()`/`player1Shuffle()` throw
+`std::runtime_error`, while the verify/reveal calls return `false`.
 
 ## File structure
 
 ```
 bayergroth/
+├── LICENSE                         # MIT license
+├── .clang-format                   # pinned to clang-format 18 (see ci.yml)
+├── .gitignore
 ├── CMakeLists.txt                  # root build, package config, install
 ├── cmake/
 │   ├── BayerGrothShuffleConfig.cmake.in # package config template
@@ -226,12 +257,15 @@ bayergroth/
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull
-request: a clang-format check (pinned `clang-format-18`, covering every
-source file under `src/`, `apps/`, and `tests/` by construction), Release
-builds with the full CTest suite and the demo app under both GCC and
-clang++, a package job that installs the library and builds/runs a
-`find_package` consumer (without pkg-config, exercising the GMP fallback
-path), and a Debug build under AddressSanitizer and UndefinedBehaviorSanitizer
+request (pinned runner `ubuntu-24.04` and actions pinned by SHA): a
+clang-format check (pinned `clang-format-18`, covering every source file
+under `src/`, `apps/`, and `tests/` by construction), Release builds with
+the full CTest suite and the demo app under both GCC and clang++, a
+package job that installs the library and builds/runs a versioned
+`find_package(BayerGrothShuffle 1.0)` consumer including both installed
+headers (without pkg-config, exercising the GMP fallback path), a
+library-only shared build (`BUILD_TESTING=OFF`, `BUILD_SHARED_LIBS=ON`),
+and a Debug build under AddressSanitizer and UndefinedBehaviorSanitizer
 running the suite.
 
 ## References
