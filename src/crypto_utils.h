@@ -30,7 +30,7 @@ void secureClearMpz(mpz_class& val) noexcept;
 // gets its own overload below (its limbs live on the heap).
 // NOTE: there is intentionally no const overload -- clearing through a
 // const_cast would silently mutate the caller's const object.
-template<typename T>
+template <typename T>
 auto secureClearImpl(T& obj) noexcept
     -> std::enable_if_t<std::is_trivially_copyable_v<T>> {
     OPENSSL_cleanse(&obj, sizeof(T));
@@ -40,7 +40,7 @@ inline void secureClearImpl(mpz_class& obj) noexcept {
     secureClearMpz(obj);
 }
 
-template<typename T>
+template <typename T>
 void secureClearOne(T& obj) noexcept {
     // Every argument (not just the first) is checked for constness at
     // compile time, so clearing through a const reference fails loudly.
@@ -49,7 +49,7 @@ void secureClearOne(T& obj) noexcept {
     secureClearImpl(obj);
 }
 
-template<typename T>
+template <typename T>
 auto secureClear(T& obj) noexcept
     -> std::enable_if_t<std::is_trivially_copyable_v<T>> {
     static_assert(!std::is_const_v<std::remove_reference_t<T>>,
@@ -61,7 +61,7 @@ inline void secureClear(mpz_class& obj) noexcept {
     secureClearImpl(obj);
 }
 
-template<typename T, typename... Rest>
+template <typename T, typename... Rest>
 void secureClear(T& first, Rest&... rest) noexcept {
     secureClearOne(first);
     (secureClearOne(rest), ...);

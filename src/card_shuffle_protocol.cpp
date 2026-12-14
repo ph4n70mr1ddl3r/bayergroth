@@ -325,7 +325,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card& card) {
 
     std::cout << "\n=== Cooperative Reveal: Position " << position << " ===" << std::endl;
 
-    const BayerGroth::Ciphertext& ct = deckState.encryptedCards[position];
+    const BayerGroth::Ciphertext& ct = deckState.encryptedCards[static_cast<size_t>(position)];
     const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
 
     // Verify each secret key matches its public key BEFORE computing any

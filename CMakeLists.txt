@@ -1,4 +1,6 @@
-cmake_minimum_required(VERSION 3.16)
+# 3.18: find_path/find_library(.. REQUIRED ..) used for the GMP fallback
+# below (and mirrored in the package config) were added in 3.18.
+cmake_minimum_required(VERSION 3.18)
 project(BayerGrothShuffle VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)

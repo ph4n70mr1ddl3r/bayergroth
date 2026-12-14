@@ -12,7 +12,7 @@ bool check(bool condition, const char* message) {
     return condition;
 }
 
-template<typename F>
+template <typename F>
 bool throwsInvalidArgument(F&& f) {
     try {
         f();

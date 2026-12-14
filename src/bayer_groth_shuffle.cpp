@@ -346,7 +346,7 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
     seed_bytes.clear();
     seed_bytes.shrink_to_fit();
 
-    size_t p_bits = securityParam;
+    size_t p_bits = static_cast<size_t>(securityParam);
     size_t q_bits = p_bits - 1;
 
     mpz_class p, q;
@@ -913,17 +913,12 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     computeResponses(pk, S_matrix, randomness, outputRand, permutation, challenge, proof);
     // S_matrix is wiped by s_guard when this function returns.
 
-    mpz_class sum_z1 = ZERO;
-    for (size_t i = 1; i < n; ++i) {
-        sum_z1 = modAdd(sum_z1, proof.z1[i], pk.q);
-    }
-    proof.z1[0] = modSub(expected_sum_z1, sum_z1, pk.q);
-    sum_z1 = modAdd(sum_z1, proof.z1[0], pk.q);
-
-    // sum_z1 == expected_sum_z1 by construction; using the accumulated sum
-    // avoids a redundant modAdd/modSub round-trip.
-    proof.t = modExp(pk.g, sum_z1, pk.p);
-    proof.u = modExp(pk.h, sum_z1, pk.p);
+    // The honest z1[i] = outputRand[i] + challenge*inputRand[perm[i]] already
+    // sum to expected_sum_z1 over i (the permutation is a bijection, so
+    // summing inputRand[perm[i]] gives sum_input_rand): no z1 adjustment is
+    // needed, and t/u commit to that sum directly.
+    proof.t = modExp(pk.g, expected_sum_z1, pk.p);
+    proof.u = modExp(pk.h, expected_sum_z1, pk.p);
 
     return output;
 }
@@ -1184,7 +1179,7 @@ bool BayerGrothShuffle::verify(
     }
 
     // Mirror shuffle()'s cap so a hostile proof cannot force verification
-    // work (and memory for A_pow/B_pow) far beyond what shuffle() produces.
+    // work far beyond what shuffle() produces.
     if (input.size() > MAX_SHUFFLE_SIZE) {
         return false;
     }

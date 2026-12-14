@@ -79,7 +79,7 @@ Limitations — read before relying on this:
 
 ## Building
 
-Prerequisites: CMake 3.16+, a C++17 compiler, OpenSSL (libcrypto headers),
+Prerequisites: CMake 3.18+, a C++17 compiler, OpenSSL (libcrypto headers),
 and GMP (including the C++ bindings, `gmpxx`). pkg-config is used when
 available to locate GMP; otherwise CMake falls back to `find_library`.
 
@@ -187,7 +187,7 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    ├── test_*.cpp                  # 42 regression/security tests
+    ├── test_*.cpp                  # 42 regression/security tests (+ 1 CMake guard script)
     └── test_install_prefix_guard.cmake # CMake configure/install regression test
 ```
 
