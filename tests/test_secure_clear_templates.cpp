@@ -1,15 +1,10 @@
 #include "crypto_utils.h"
+#include "test_support.h"
 #include <array>
 #include <cstring>
 #include <iostream>
 
 namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
 
 bool allZero(const unsigned char *p, std::size_t n)
 {

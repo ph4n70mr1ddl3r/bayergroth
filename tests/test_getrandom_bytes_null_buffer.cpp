@@ -1,17 +1,12 @@
 #include "crypto_utils.h"
 
+#include "test_support.h"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
 
 namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
 
 template<typename F>
 bool throwsInvalidArgument(F &&f)

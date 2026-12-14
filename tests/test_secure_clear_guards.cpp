@@ -1,17 +1,12 @@
 #include "bayer_groth_shuffle.h"
 #include "crypto_utils.h"
+#include "test_support.h"
 #include <iostream>
 #include <vector>
 
 using namespace BayerGroth;
 
 namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
 
 void thrower()
 {

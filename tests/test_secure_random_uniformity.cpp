@@ -1,18 +1,9 @@
 #include "bayer_groth_shuffle.h"
+#include "test_support.h"
 #include <iostream>
 #include <vector>
 
 using namespace BayerGroth;
-
-namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
-
-} // namespace
 
 int main()
 {
@@ -46,8 +37,11 @@ int main()
             std::cout << "  counts: 0=" << counts[0] << ", 1=" << counts[1] << ", 2=" << counts[2]
                       << std::endl;
         }
-        // Check rough uniformity: each value should have roughly 1000 counts out of 3000
-        // Allow some margin for small-sample bias (3000/3 = 1000 per value)
+        // Check rough uniformity: each value should have roughly 1000 counts out of 3000.
+        // The [800, 1200] window is +/-7.7 sigma (sd ~= 25.8) -- wide enough
+        // that a correct sampler essentially never trips it, narrow enough
+        // that a biased one (e.g. no rejection) does. Do not tighten without
+        // recomputing sigma.
         ok &= check(counts[0] >= 800 && counts[0] <= 1200, "value 0 count in reasonable range");
         ok &= check(counts[1] >= 800 && counts[1] <= 1200, "value 1 count in reasonable range");
         ok &= check(counts[2] >= 800 && counts[2] <= 1200, "value 2 count in reasonable range");

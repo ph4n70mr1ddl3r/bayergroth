@@ -85,17 +85,12 @@ Card Card::fromInt(int value)
 
 TwoPlayerCardShuffle::TwoPlayerCardShuffle(int securityParam_) : shuffler(securityParam_)
 {
-    // Guarded from the first draw: if the second getRandomBytesFromDevice()
-    // or either rng.seed() throws, the already-drawn seed bytes are still
-    // wiped instead of surviving in the freed heap buffer.
-    std::vector<unsigned char> seed1 = getRandomBytesFromDevice(32);
-    const ScopedSecureClearBytes guard1(seed1);
-    std::vector<unsigned char> seed2 = getRandomBytesFromDevice(32);
-    const ScopedSecureClearBytes guard2(seed2);
-    std::seed_seq seed_seq1(seed1.begin(), seed1.end());
-    std::seed_seq seed_seq2(seed2.begin(), seed2.end());
-    player1.rng.seed(seed_seq1);
-    player2.rng.seed(seed_seq2);
+    // No seeding here: both mt19937_64 members are reseeded from the CSPRNG
+    // immediately before every shuffle (reseedFromCSPRNG above), so any
+    // construction-time seed would be dead state -- and a long-lived
+    // MT19937 state is recoverable from its output, which is exactly what
+    // the per-shuffle reseed bounds. The members stay default-initialized
+    // until first use; every shuffle path reseeds before drawing.
 }
 
 TwoPlayerCardShuffle::~TwoPlayerCardShuffle() noexcept
@@ -443,6 +438,13 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     const ScopedSecureClear m_inv_guard(m_inv);
     const bool inv_ok =
         mpz_invert(m_inv.get_mpz_t(), combined_share.get_mpz_t(), joint.p.get_mpz_t()) != 0;
+    if (!inv_ok) {
+        // Check before using m_inv: a failed inverse leaves m_inv at 0, and
+        // multiplying ct.b by it would produce a bogus plaintext. The
+        // guards still wipe share1/share2/combined_share/m_inv on return.
+        std::cout << "ERROR: Failed to compute modular inverse!" << std::endl;
+        return false;
+    }
     // Guarded from birth: the plaintext is sensitive, so every exit path
     // (including a throw from Card::fromInt below) wipes it instead of
     // leaving it in the freed heap buffer.
@@ -451,11 +453,6 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
 
     // Clear shares as soon as they are consumed.
     secureClear(share1, share2, combined_share, m_inv);
-
-    if (!inv_ok) {
-        std::cout << "ERROR: Failed to compute modular inverse!" << std::endl;
-        return false;
-    }
     if (plaintext < mpz_class(1) || plaintext > mpz_class(DECK_SIZE)) {
         std::cout << "ERROR: Decrypted value out of valid card range!" << std::endl;
         return false;

@@ -153,6 +153,12 @@ BayerGrothShuffle::BayerGrothShuffle(int securityParam_) : securityParam(securit
 
 BayerGrothShuffle::~BayerGrothShuffle() noexcept = default;
 
+// mpz_class's move operations (GMP >= 6) are real steals: the move
+// constructor copies the __mpz_struct and re-initializes the source to a
+// clean zero, and move-assignment swaps. So the std::move below does not
+// deep-copy sk, and the secureClearMpz(other.sk) calls are belt-and-braces
+// (they wipe any limbs the moved-from value still allocates). Both moves
+// stay honestly noexcept: neither allocates.
 KeyPair::KeyPair(KeyPair &&other) noexcept : pk(std::move(other.pk)), sk(std::move(other.sk))
 {
     secureClearMpz(other.sk);
@@ -400,7 +406,10 @@ KeyPair BayerGrothShuffle::generateKeyPair()
 
     GmpRandState randState;
 
+    // Guard from birth: seed material must be wiped on every exit path,
+    // including a throw from mpz_import/gmp_randseed below.
     std::vector<unsigned char> seed_bytes(64);
+    const ScopedSecureClearBytes seed_guard(seed_bytes);
     getRandomBytesFromDevice(seed_bytes.data(), seed_bytes.size());
 
     // Clear the seed immediately after seeding the randstate: the safe-prime
@@ -409,9 +418,9 @@ KeyPair BayerGrothShuffle::generateKeyPair()
     // search (outputs are public); the secret key uses getSecureRandom.
     {
         mpz_class seed_mpz;
+        const ScopedSecureClear seed_mpz_guard(seed_mpz);
         mpz_import(seed_mpz.get_mpz_t(), seed_bytes.size(), 1, 1, 0, 0, seed_bytes.data());
         gmp_randseed(randState.state, seed_mpz.get_mpz_t());
-        secureClearMpz(seed_mpz);
     }
     secureClearBytes(seed_bytes.data(), seed_bytes.size());
     seed_bytes.clear();
@@ -766,6 +775,17 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
     // frame their outer sizes inline below; the placement difference is
     // cosmetic (the byte stream is unambiguous either way) and the layout
     // is pinned by the known-answer tests, so it must not change.
+    // One row-hashing loop for A/B/D: identical framing for each matrix
+    // (outer size handled separately below for B/D, and as `n` for A).
+    const auto digestMatrixRows = [this, &evpCtx](const std::vector<std::vector<mpz_class>> &m) {
+        for (const auto &row : m) {
+            digestSizeT(evpCtx.get(), row.size());
+            for (const auto &val : row) {
+                hashMpzToDigest(evpCtx.get(), val);
+            }
+        }
+    };
+
     size_t n = proof.A.size();
     digestSizeT(evpCtx.get(), n);
 
@@ -774,30 +794,15 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
     hashMpzToDigest(evpCtx.get(), pk.q);
     hashMpzToDigest(evpCtx.get(), pk.p);
 
-    for (size_t i = 0; i < proof.A.size(); ++i) {
-        digestSizeT(evpCtx.get(), proof.A[i].size());
-        for (size_t j = 0; j < proof.A[i].size(); ++j) {
-            hashMpzToDigest(evpCtx.get(), proof.A[i][j]);
-        }
-    }
+    digestMatrixRows(proof.A);
 
     // Hash the outer size of B and D as well as their rows: otherwise an
     // extra empty row is invisible to the transcript.
     digestSizeT(evpCtx.get(), proof.B.size());
-    for (size_t i = 0; i < proof.B.size(); ++i) {
-        digestSizeT(evpCtx.get(), proof.B[i].size());
-        for (size_t j = 0; j < proof.B[i].size(); ++j) {
-            hashMpzToDigest(evpCtx.get(), proof.B[i][j]);
-        }
-    }
+    digestMatrixRows(proof.B);
 
     digestSizeT(evpCtx.get(), proof.D.size());
-    for (size_t i = 0; i < proof.D.size(); ++i) {
-        digestSizeT(evpCtx.get(), proof.D[i].size());
-        for (size_t j = 0; j < proof.D[i].size(); ++j) {
-            hashMpzToDigest(evpCtx.get(), proof.D[i][j]);
-        }
-    }
+    digestMatrixRows(proof.D);
 
     size_t perm_size = permutation.size();
     digestSizeT(evpCtx.get(), perm_size);
@@ -1064,19 +1069,6 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
         }
     }
 
-    for (size_t i = 0; i < n; ++i) {
-        for (size_t j = 0; j < n; ++j) {
-            // Honest commitments are powers of g/h, hence subgroup members.
-            // D needs no separate membership test: it must equal A_ij * B_ij
-            // entrywise (see generateCommitments), which also makes D a
-            // subgroup member and leaves it no prover-free choice.
-            if (!isSubgroupElement(proof.A[i][j], pk) || !isSubgroupElement(proof.B[i][j], pk) ||
-                proof.D[i][j] != modMul(proof.A[i][j], proof.B[i][j], pk.p)) {
-                return false;
-            }
-        }
-    }
-
     if (proof.z1.size() != n || proof.z2.size() != n || proof.z3.size() != n ||
         proof.z4.size() != n || proof.z5.size() != n || proof.z6.size() != n ||
         proof.z7.size() != n || proof.z8.size() != n) {
@@ -1114,6 +1106,21 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
     }
     if (proof.z9 != proof.z10) {
         return false;
+    }
+
+    // Cheap shape/range/equality rejections above run before the O(n^2)
+    // commitment loop below, so malformed proofs are refused in O(n).
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j < n; ++j) {
+            // Honest commitments are powers of g/h, hence subgroup members.
+            // D needs no separate membership test: it must equal A_ij * B_ij
+            // entrywise (see generateCommitments), which also makes D a
+            // subgroup member and leaves it no prover-free choice.
+            if (!isSubgroupElement(proof.A[i][j], pk) || !isSubgroupElement(proof.B[i][j], pk) ||
+                proof.D[i][j] != modMul(proof.A[i][j], proof.B[i][j], pk.p)) {
+                return false;
+            }
+        }
     }
 
     // Permutation size/bijection was already checked in verify() before
@@ -1445,34 +1452,29 @@ mpz_class BayerGrothShuffle::modDiv(const mpz_class &a, const mpz_class &b,
 size_t estimateProofSize(const ShuffleProof &proof) noexcept
 {
     size_t size = 0;
-    for (const auto &row : proof.A) {
-        for (const auto &val : row)
+    const auto addMatrix = [&size](const std::vector<std::vector<mpz_class>> &m) {
+        for (const auto &row : m) {
+            for (const auto &val : row) {
+                size += serializedMpzSize(val);
+            }
+        }
+    };
+    const auto addVector = [&size](const std::vector<mpz_class> &v) {
+        for (const auto &val : v) {
             size += serializedMpzSize(val);
-    }
-    for (const auto &row : proof.B) {
-        for (const auto &val : row)
-            size += serializedMpzSize(val);
-    }
-    for (const auto &row : proof.D) {
-        for (const auto &val : row)
-            size += serializedMpzSize(val);
-    }
-    for (const auto &val : proof.z1)
-        size += serializedMpzSize(val);
-    for (const auto &val : proof.z2)
-        size += serializedMpzSize(val);
-    for (const auto &val : proof.z3)
-        size += serializedMpzSize(val);
-    for (const auto &val : proof.z4)
-        size += serializedMpzSize(val);
-    for (const auto &val : proof.z5)
-        size += serializedMpzSize(val);
-    for (const auto &val : proof.z6)
-        size += serializedMpzSize(val);
-    for (const auto &val : proof.z7)
-        size += serializedMpzSize(val);
-    for (const auto &val : proof.z8)
-        size += serializedMpzSize(val);
+        }
+    };
+    addMatrix(proof.A);
+    addMatrix(proof.B);
+    addMatrix(proof.D);
+    addVector(proof.z1);
+    addVector(proof.z2);
+    addVector(proof.z3);
+    addVector(proof.z4);
+    addVector(proof.z5);
+    addVector(proof.z6);
+    addVector(proof.z7);
+    addVector(proof.z8);
     size += serializedMpzSize(proof.z9);
     size += serializedMpzSize(proof.z10);
     size += serializedMpzSize(proof.t);

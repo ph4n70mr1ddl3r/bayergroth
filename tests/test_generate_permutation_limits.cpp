@@ -1,4 +1,5 @@
 #include "bayer_groth_shuffle.h"
+#include "test_support.h"
 #include <algorithm>
 #include <climits>
 #include <iostream>
@@ -8,16 +9,6 @@
 #include <vector>
 
 using namespace BayerGroth;
-
-namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
-
-} // namespace
 
 int main()
 {

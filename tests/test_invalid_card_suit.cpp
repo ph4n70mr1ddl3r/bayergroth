@@ -1,19 +1,10 @@
 #include "card_shuffle_protocol.h"
+#include "test_support.h"
 #include <iostream>
 #include <limits>
 #include <string>
 
 using namespace CardShuffle;
-
-namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
-
-} // namespace
 
 int main()
 {

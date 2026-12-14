@@ -1,15 +1,10 @@
 #include "crypto_utils.h"
 
+#include "test_support.h"
 #include <gmp.h>
 #include <iostream>
 
 namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
 
 // True iff every limb in limbs[0, count) is zero: no residue of the old
 // value may survive in the allocation.

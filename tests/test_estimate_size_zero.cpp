@@ -1,4 +1,5 @@
 #include "bayer_groth_shuffle.h"
+#include "test_support.h"
 #include <gmp.h>
 #include <iostream>
 #include <vector>
@@ -6,12 +7,6 @@
 using namespace BayerGroth;
 
 namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
 
 // Ground truth for the documented definition ("sums of the byte lengths of
 // the components' magnitudes"): the number of bytes mpz_export writes for

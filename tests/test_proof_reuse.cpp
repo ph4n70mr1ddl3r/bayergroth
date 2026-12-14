@@ -1,4 +1,5 @@
 #include "bayer_groth_shuffle.h"
+#include "test_support.h"
 #include <iostream>
 #include <random>
 #include <vector>
@@ -6,12 +7,6 @@
 using namespace BayerGroth;
 
 namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
 
 // Runs a full shuffle of `n` elements into `proof` and reports whether the
 // resulting proof verifies.

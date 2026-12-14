@@ -1,5 +1,6 @@
 #include "bayer_groth_shuffle.h"
 #include "crypto_utils.h"
+#include "test_support.h"
 #include <iostream>
 #include <numeric>
 #include <random>
@@ -8,12 +9,6 @@
 using namespace BayerGroth;
 
 namespace {
-
-bool check(bool condition, const char *message)
-{
-    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
-    return condition;
-}
 
 // A fresh CSPRNG-derived seed for a one-shot mt19937_64 permutation draw.
 std::mt19937_64::result_type seedFromCSPRNG()

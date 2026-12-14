@@ -10,6 +10,10 @@ foreach(test_source IN LISTS BG12_TEST_SOURCES)
 
     add_executable(${test_target} "${test_source}")
     target_link_libraries(${test_target} PRIVATE bg12_core)
+    # tests/test_support.h (shared check() helper) lives beside the test
+    # sources; the glob above picks up only .cpp files, so the header is
+    # never treated as a test of its own.
+    target_include_directories(${test_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME ${test_target} COMMAND ${test_target})
     set_tests_properties(${test_target} PROPERTIES TIMEOUT 180)
     list(APPEND BG12_TEST_TARGETS ${test_target})
