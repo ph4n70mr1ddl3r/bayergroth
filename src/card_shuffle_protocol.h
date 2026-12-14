@@ -18,8 +18,9 @@ enum Suit : int { HEARTS, DIAMONDS, CLUBS, SPADES };
 struct Card {
     int rank = 0;
     Suit suit = HEARTS;
-    // Not noexcept: building the returned string can fail with bad_alloc,
-    // and a noexcept spec would turn that into std::terminate.
+    // Returns "Unknown" for an invalid card (see isValid()). Not noexcept:
+    // building the returned string can fail with bad_alloc, and a noexcept
+    // spec would turn that into std::terminate.
     [[nodiscard]] std::string toString() const;
     [[nodiscard]] int toInt() const noexcept;
     [[nodiscard]] bool isValid() const noexcept;
@@ -29,6 +30,8 @@ struct Card {
 struct Player {
     std::string name;
     BayerGroth::KeyPair keyPair;
+    // Draws this player's secret permutation; reseeded from the OS CSPRNG
+    // immediately before every shuffle (see card_shuffle_protocol.cpp).
     std::mt19937_64 rng{};
 };
 

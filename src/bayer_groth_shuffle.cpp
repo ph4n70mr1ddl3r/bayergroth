@@ -114,8 +114,10 @@ BayerGrothShuffle::BayerGrothShuffle(int securityParam_)
         throw std::invalid_argument("Security parameter must be between 256 and 4096 bits");
     }
     // No member RNG to seed: all randomness comes from getSecureRandom()
-    // (OpenSSL RAND_bytes / /dev/urandom). The mt19937_64 used at call sites
-    // only draws permutations, where determinism is a feature, not a secret.
+    // (OpenSSL RAND_bytes / /dev/urandom). Permutations are drawn through
+    // generatePermutation() with a caller-supplied mt19937_64; callers for
+    // whom the permutation is secret (the card protocol) must seed that RNG
+    // from the CSPRNG, as TwoPlayerCardShuffle does before every shuffle.
 }
 
 BayerGrothShuffle::~BayerGrothShuffle() noexcept = default;
@@ -238,7 +240,18 @@ bool BayerGrothShuffle::isValidPublicKeyCached(const PublicKey& pk) const noexce
         validatedKey.g == pk.g && validatedKey.h == pk.h) {
         return true;
     }
-    if (!isValidPublicKey(pk)) {
+    // isValidPublicKey() allocates (mpz_class temporaries) under a noexcept
+    // contract, so an allocation failure there would terminate instead of
+    // failing closed; verify() calls this outside its try blocks and is
+    // noexcept itself. Catch here so both verify() (returns false) and the
+    // throwing entry points fail closed on OOM.
+    bool valid = false;
+    try {
+        valid = isValidPublicKey(pk);
+    } catch (...) {
+        return false;
+    }
+    if (!valid) {
         return false;
     }
     // Caching is an optimisation only: if the copy cannot be stored (e.g.
@@ -292,8 +305,14 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
         const bool accepted = result_mpz < max_valid_plus_one;
         secureClearBytes(random_bytes.data(), random_bytes.size());
         if (accepted) {
-            return result_mpz % limit;
+            mpz_class result = result_mpz % limit;
+            // Wipe the raw draw: it is uniform over a wider range than the
+            // returned value, and leaving it in freed heap memory would
+            // expose more entropy output than the caller received.
+            secureClearMpz(result_mpz);
+            return result;
         }
+        secureClearMpz(result_mpz);
     }
 }
 
@@ -470,6 +489,9 @@ Ciphertext BayerGrothShuffle::encrypt(const PublicKey& pk, const mpz_class& mess
     mpz_powm(ct.b.get_mpz_t(), pk.h.get_mpz_t(), r.get_mpz_t(), pk.p.get_mpz_t());
     ct.b = modMul(message, ct.b, pk.p);
 
+    // r is the encryption randomness: wipe it rather than leaving it in
+    // freed heap memory (ct.a/ct.b are public outputs and stay).
+    secureClearMpz(r);
     return ct;
 }
 
@@ -518,9 +540,14 @@ mpz_class BayerGrothShuffle::decrypt(const PublicKey& pk, const mpz_class& sk, c
     mpz_powm(a_sk.get_mpz_t(), ct.a.get_mpz_t(), sk.get_mpz_t(), pk.p.get_mpz_t());
     mpz_class a_sk_inv;
     if (mpz_invert(a_sk_inv.get_mpz_t(), a_sk.get_mpz_t(), pk.p.get_mpz_t()) == 0) {
+        secureClearMpz(a_sk);
         throw std::runtime_error("Modular inverse does not exist");
     }
     mpz_class message = modMul(ct.b, a_sk_inv, pk.p);
+    // a^sk and its inverse are secret-derived intermediates; wipe them
+    // (the plaintext is returned to the caller, who owns their copy).
+    secureClearMpz(a_sk);
+    secureClearMpz(a_sk_inv);
     return message;
 }
 
@@ -863,7 +890,23 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
         }
     }
 
+    // outputRand holds fresh secret exponents for the whole shuffle; guard
+    // it like the S matrix below so every exit path (including a throw from
+    // generateCommitments/computeChallenge) wipes it instead of leaving it
+    // in freed heap memory.
+    struct MpzVectorGuard {
+        std::vector<mpz_class>& vec;
+        explicit MpzVectorGuard(std::vector<mpz_class>& v) noexcept : vec(v) {}
+        ~MpzVectorGuard() noexcept {
+            for (auto& val : vec) {
+                secureClearMpz(val);
+            }
+        }
+        MpzVectorGuard(const MpzVectorGuard&) = delete;
+        MpzVectorGuard& operator=(const MpzVectorGuard&) = delete;
+    };
     std::vector<mpz_class> outputRand(n);
+    const MpzVectorGuard output_rand_guard(outputRand);
     for (size_t i = 0; i < n; ++i) {
         outputRand[i] = getRandomExponent(pk.q);
     }
@@ -875,8 +918,9 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
         // exponentiation by their sum, which is exactly the exponent the
         // verifier reconstructs in verifyEquations.
         const size_t src = permutation[i];
-        const mpz_class total_rand = modAdd(randomness[src], outputRand[i], pk.q);
+        mpz_class total_rand = modAdd(randomness[src], outputRand[i], pk.q);
         Ciphertext ct = reEncryptUnchecked(pk, input[src], total_rand);
+        secureClearMpz(total_rand);
         output[i] = std::move(ct);
     }
 

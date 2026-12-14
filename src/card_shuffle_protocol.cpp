@@ -10,6 +10,19 @@ namespace CardShuffle {
 
 namespace {
 
+// (Re)seeds an mt19937_64 from the OS CSPRNG. The card protocol's
+// permutations are secrets, and mt19937_64 output is predictable from its
+// state (624 outputs recover it), so a long-lived RNG seeded once at
+// construction would eventually leak later shuffles. Reseeding before
+// every shuffle bounds the exposure to a single permutation. The drawn
+// bytes are wiped immediately after seeding.
+void reseedFromCSPRNG(std::mt19937_64& rng) {
+    std::vector<unsigned char> seed_bytes = getRandomBytesFromDevice(32);
+    std::seed_seq seed_seq(seed_bytes.begin(), seed_bytes.end());
+    rng.seed(seed_seq);
+    secureClearBytes(seed_bytes.data(), seed_bytes.size());
+}
+
 BayerGroth::PublicKey jointPublicKey(const BayerGroth::KeyPair& keyPair1, const BayerGroth::KeyPair& keyPair2) {
     BayerGroth::PublicKey pk;
     pk.p = keyPair1.pk.p;
@@ -93,12 +106,12 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string& player1Name, con
     keyPair2.pk.p = player1.keyPair.pk.p;
     keyPair2.pk.q = player1.keyPair.pk.q;
     keyPair2.pk.g = player1.keyPair.pk.g;
+    // h2 = g^sk2 can only degenerate to 1 when sk2 == 0 (mod q), so drawing
+    // sk2 > 1 suffices; the joint-key identity check in
+    // verifyKeyCompatibility() remains the backstop.
     do {
         keyPair2.sk = shuffler.generateRandomNumber(keyPair2.pk.q);
-    } while (keyPair2.sk <= mpz_class(1) ||
-             shuffler.constantTimeEquals(
-                 shuffler.modExp(keyPair2.pk.g, keyPair2.sk, keyPair2.pk.p),
-                 keyPair2.pk.g));
+    } while (keyPair2.sk <= mpz_class(1));
     keyPair2.pk.h = shuffler.modExp(keyPair2.pk.g, keyPair2.sk, keyPair2.pk.p);
     player2.keyPair = std::move(keyPair2);
 
@@ -170,6 +183,7 @@ void TwoPlayerCardShuffle::player1Shuffle() {
     std::cout << "\n=== " << player1.name << "'s Shuffle ===" << std::endl;
 
     size_t n = deckState.encryptedCards.size();
+    reseedFromCSPRNG(player1.rng);
     std::vector<size_t> permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
 
     std::vector<mpz_class> reencryptionRand(n);
@@ -237,6 +251,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle() {
     std::cout << "Shuffling deck..." << std::endl;
     const std::vector<BayerGroth::Ciphertext> shuffleInput = deckState.encryptedCards;
     const size_t n = shuffleInput.size();
+    reseedFromCSPRNG(player2.rng);
     std::vector<size_t> permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
 
     std::vector<mpz_class> shuffleRand(n);

@@ -43,10 +43,17 @@ Limitations — read before relying on this:
   shuffle). It is not a drop-in replacement for the paper's fully
   permutation-hiding public-coin protocol.
 - Randomness comes from OpenSSL `RAND_bytes` (with a `/dev/urandom`
-  fallback); the `std::mt19937_64` objects at call sites only draw
-  permutations, where determinism/recordability is a feature.
+  fallback). Permutations go through `generatePermutation(n, rng)` with a
+  caller-supplied `std::mt19937_64`: in the card protocol the permutation
+  is secret, so the protocol reseeds that RNG from the CSPRNG immediately
+  before every shuffle — a long-lived MT19937 state is predictable from
+  its output, and determinism/recordability is only a feature for
+  non-secret permutations.
 - Modular helpers normalize into `[0, mod)`; `modExp`/`modAdd`/`modSub`/
-  `modMul` return `0` for a non-positive modulus instead of trapping.
+  `modMul` return `0` for a non-positive modulus instead of trapping
+  (`modExp` also returns `0` for a negative exponent or modulus `1`), while
+  `modInv`/`modDiv` throw `std::invalid_argument` for a zero operand or
+  non-positive modulus and `std::runtime_error` when no inverse exists.
 - In the two-player demo, both players run in one process, so the secrecy
   argument ("neither player knows the order") assumes the players do not
   share memory. A real deployment must split the players across processes
@@ -187,7 +194,7 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    ├── test_*.cpp                  # 42 regression/security tests (+ 1 CMake guard script)
+    ├── test_*.cpp                  # 45 regression/security tests (+ 1 CMake guard script)
     └── test_install_prefix_guard.cmake # CMake configure/install regression test
 ```
 

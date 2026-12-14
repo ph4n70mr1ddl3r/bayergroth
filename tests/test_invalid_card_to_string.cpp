@@ -51,6 +51,29 @@ int main() {
                     "toString of rank -1 returns the placeholder");
     }
 
+    // fromInt must reject values outside [0, DECK_SIZE) instead of
+    // producing a card whose suit/rank fall outside the tables.
+    {
+        bool threw_high = false;
+        try {
+            (void)Card::fromInt(DECK_SIZE);
+        } catch (const std::invalid_argument&) {
+            threw_high = true;
+        }
+        ok &= check(threw_high, "fromInt(DECK_SIZE) throws std::invalid_argument");
+
+        bool threw_low = false;
+        try {
+            (void)Card::fromInt(-1);
+        } catch (const std::invalid_argument&) {
+            threw_low = true;
+        }
+        ok &= check(threw_low, "fromInt(-1) throws std::invalid_argument");
+
+        ok &= check(Card::fromInt(DECK_SIZE - 1).isValid(),
+                    "fromInt(DECK_SIZE - 1) is valid (upper boundary)");
+    }
+
     // A default-constructed Card must have defined members rather than
     // indeterminate stack garbage, so it is safe to stringify immediately.
     {
