@@ -76,6 +76,15 @@ int main()
                     "decrypt with a wrong in-range key does not recover the message");
     }
 
+    // sk == 1 is inside decrypt's numeric domain [1, q) and is not rejected
+    // as an operand, but the matching public key would have h == g, which
+    // isValidPublicKey rejects (sk == 1 is publicly derivable). With an
+    // honest pk, sk == 1 is therefore just a wrong key: it must produce
+    // garbage, not the plaintext. (Equality with 5 would require
+    // (h/g)^r == 1 for the encryption randomness r != 0, i.e. sk == 1 mod q.)
+    ok &= check(shuffler.decrypt(pk, mpz_class(1), ct) != mpz_class(5),
+                "decrypt with sk == 1 does not recover the message under an honest key");
+
     std::cout << (ok ? "All encrypt/decrypt domain tests passed"
                      : "Encrypt/decrypt domain tests FAILED")
               << std::endl;

@@ -177,8 +177,9 @@ note below.)
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
   `h = g^sk`)
 - `encrypt(pk, message)` — message domain `[1, p)`; `decrypt(pk, sk, ct)`
-  (sk domain `[1, q)` — note `generateKeyPair()` never draws `sk == 1`,
-  but `decrypt` accepts the full documented domain);
+  (sk domain `[1, q)`; `sk == 1` is in-domain as an operand but is never
+  the matching key for an accepted `pk`, because `h == g` keys are
+  rejected and `generateKeyPair()` never draws `sk == 1`);
   `reEncrypt(pk, ct, r)` — `r` domain `[0, q)`. All throw
   `std::invalid_argument` outside their domains. All key-taking entry
   points accept any valid externally supplied key; `securityParam` only

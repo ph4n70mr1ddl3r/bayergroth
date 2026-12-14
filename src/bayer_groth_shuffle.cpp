@@ -773,7 +773,7 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
     // is pinned by the known-answer tests, so it must not change.
     // One row-hashing loop for A/B/D: identical framing for each matrix
     // (outer size handled separately below for B/D, and as `n` for A).
-    const auto digestMatrixRows = [this, &evpCtx](const std::vector<std::vector<mpz_class>> &m) {
+    const auto digestMatrixRows = [&evpCtx](const std::vector<std::vector<mpz_class>> &m) {
         for (const auto &row : m) {
             digestSizeT(evpCtx.get(), row.size());
             for (const auto &val : row) {

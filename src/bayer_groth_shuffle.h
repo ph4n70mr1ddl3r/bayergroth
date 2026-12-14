@@ -72,7 +72,8 @@ class BayerGrothShuffle {
     // toy group with a trivial discrete logarithm cannot be substituted for
     // a generated key) or more than 16384 bits (so validation cost stays
     // bounded); larger keys within the cap remain accepted regardless of
-    // this instance's parameter.
+    // this instance's parameter. Keys with h == g are likewise rejected:
+    // that is sk == 1, whose value is publicly derivable.
     explicit BayerGrothShuffle(int securityParam = 256);
     ~BayerGrothShuffle() noexcept;
 
@@ -86,10 +87,13 @@ class BayerGrothShuffle {
     // [1, p) (it carries the message, which need not be a subgroup member).
     [[nodiscard]] Ciphertext reEncrypt(const PublicKey &pk, const Ciphertext &ct,
                                        const mpz_class &r) noexcept(false);
-    // sk domain is [1, q): the value 1 is accepted (it is the key matching
-    // h == g, publicly derivable) even though generateKeyPair never draws
-    // it; accepting the full documented domain keeps decrypt usable with
-    // externally supplied keys. Anything outside throws invalid_argument.
+    // sk domain is [1, q). The value 1 lies in the numeric domain and is
+    // not rejected as an operand, but it is the matching secret key only
+    // for h == g -- and isValidPublicKey() rejects h == g keys (sk == 1 is
+    // publicly derivable) -- so with any accepted key, sk == 1 is simply a
+    // wrong key and yields garbage rather than the plaintext.
+    // generateKeyPair() never draws it either (sk >= 2). Anything outside
+    // the domain throws invalid_argument.
     [[nodiscard]] mpz_class decrypt(const PublicKey &pk, const mpz_class &sk,
                                     const Ciphertext &ct) const noexcept(false);
 
