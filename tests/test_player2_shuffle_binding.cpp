@@ -7,12 +7,14 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-KeyPair makeCompatibleKeyPair(const KeyPair& base, BayerGrothShuffle& shuffler) {
+KeyPair makeCompatibleKeyPair(const KeyPair &base, BayerGrothShuffle &shuffler)
+{
     KeyPair other;
     other.pk.p = base.pk.p;
     other.pk.q = base.pk.q;
@@ -24,7 +26,8 @@ KeyPair makeCompatibleKeyPair(const KeyPair& base, BayerGrothShuffle& shuffler) 
     return other;
 }
 
-PublicKey jointPublicKey(const KeyPair& a, const KeyPair& b) {
+PublicKey jointPublicKey(const KeyPair &a, const KeyPair &b)
+{
     PublicKey pk;
     pk.p = a.pk.p;
     pk.q = a.pk.q;
@@ -35,7 +38,8 @@ PublicKey jointPublicKey(const KeyPair& a, const KeyPair& b) {
 
 } // namespace
 
-int main() {
+int main()
+{
     std::mt19937_64 rng1(20261208);
     std::mt19937_64 rng2(20261209);
 
@@ -71,18 +75,21 @@ int main() {
     for (int i = 6; i >= 1; --i) { // attacker-chosen plaintext order
         substitutedDeck.push_back(shuffler.encrypt(joint, mpz_class(i)));
     }
-    std::vector<size_t> permBad = BayerGrothShuffle::generatePermutation(substitutedDeck.size(), rng2);
+    std::vector<size_t> permBad =
+        BayerGrothShuffle::generatePermutation(substitutedDeck.size(), rng2);
     std::vector<mpz_class> randBad(substitutedDeck.size());
     for (size_t i = 0; i < substitutedDeck.size(); ++i) {
         randBad[i] = shuffler.generateRandomNumber(joint.q);
     }
     ShuffleProof badProof;
-    std::vector<Ciphertext> badOutput = shuffler.shuffle(joint, substitutedDeck, randBad, permBad, badProof);
+    std::vector<Ciphertext> badOutput =
+        shuffler.shuffle(joint, substitutedDeck, randBad, permBad, badProof);
 
     ok &= check(shuffler.verify(joint, substitutedDeck, badOutput, permBad, badProof),
                 "malicious shuffle proof is internally valid for the substituted deck");
-    ok &= check(!shuffler.verify(joint, player1Output, badOutput, permBad, badProof),
-                "malicious substituted-deck shuffle is rejected when verified against player 1's output");
+    ok &= check(
+        !shuffler.verify(joint, player1Output, badOutput, permBad, badProof),
+        "malicious substituted-deck shuffle is rejected when verified against player 1's output");
 
     // Honest player 2: shuffle player 1's actual output directly. shuffle()
     // already performs re-encryption, so no separate manual re-encryption step
@@ -93,7 +100,8 @@ int main() {
         rand2[i] = shuffler.generateRandomNumber(joint.q);
     }
     ShuffleProof proof2;
-    std::vector<Ciphertext> player2Output = shuffler.shuffle(joint, player1Output, rand2, perm2, proof2);
+    std::vector<Ciphertext> player2Output =
+        shuffler.shuffle(joint, player1Output, rand2, perm2, proof2);
 
     ok &= check(shuffler.verify(joint, player1Output, player2Output, perm2, proof2),
                 "honest player 2 shuffle verifies against player 1's actual output");
@@ -102,7 +110,7 @@ int main() {
     std::vector<int> seen(7, 0);
     bool decryptOk = true;
     for (size_t i = 0; i < player2Output.size(); ++i) {
-        const Ciphertext& ct = player2Output[i];
+        const Ciphertext &ct = player2Output[i];
         mpz_class share1;
         mpz_powm(share1.get_mpz_t(), ct.a.get_mpz_t(), alice.sk.get_mpz_t(), joint.p.get_mpz_t());
         mpz_class share2;
@@ -128,9 +136,11 @@ int main() {
             break;
         }
     }
-    ok &= check(isPermutation, "final cooperatively decrypted deck is a permutation of the original values");
+    ok &= check(isPermutation,
+                "final cooperatively decrypted deck is a permutation of the original values");
 
     std::cout << (ok ? "All player2 shuffle binding tests passed"
-                     : "Player2 shuffle binding tests FAILED") << std::endl;
+                     : "Player2 shuffle binding tests FAILED")
+              << std::endl;
     return ok ? 0 : 1;
 }

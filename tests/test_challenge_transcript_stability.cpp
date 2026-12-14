@@ -7,19 +7,21 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     BayerGrothShuffle shuffler(256);
     KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
 
     std::vector<Ciphertext> input;
     for (int i = 1; i <= 3; ++i) {

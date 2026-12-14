@@ -6,12 +6,14 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-PublicKey toyPk() {
+PublicKey toyPk()
+{
     // computeChallenge() only requires q > 1 (it is the Fiat-Shamir helper
     // the forgery tests also build on), so a fixed toy key keeps these
     // known-answer cases deterministic and instant.
@@ -25,7 +27,8 @@ PublicKey toyPk() {
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
     BayerGrothShuffle shuffler(256);
 
@@ -54,8 +57,7 @@ int main() {
         ShuffleProof proof;
         proof.A = {{mpz_class(5)}};
         const mpz_class c = shuffler.computeChallenge(toyPk(), {}, {}, {}, proof);
-        ok &= check(c == mpz_class(589457),
-                    "single-entry transcript challenge matches the spec");
+        ok &= check(c == mpz_class(589457), "single-entry transcript challenge matches the spec");
     }
     {
         // A value just over the 128-byte stack buffer in hashMpzToDigest
@@ -66,14 +68,13 @@ int main() {
         big += mpz_class(7);
         proof.A = {{big}};
         const mpz_class c = shuffler.computeChallenge(toyPk(), {}, {}, {}, proof);
-        ok &= check(c == mpz_class(409293),
-                    "oversized-entry transcript challenge matches the spec");
+        ok &=
+            check(c == mpz_class(409293), "oversized-entry transcript challenge matches the spec");
     }
     {
         const std::vector<size_t> perm = {0x01020304ULL, 0, 42};
         const mpz_class c = shuffler.computeChallenge(toyPk(), {}, {}, perm, ShuffleProof());
-        ok &= check(c == mpz_class(304105),
-                    "permutation entries frame with a zero high word");
+        ok &= check(c == mpz_class(304105), "permutation entries frame with a zero high word");
     }
     {
         PublicKey pk = toyPk();
@@ -87,8 +88,7 @@ int main() {
         const std::vector<Ciphertext> output = {{mpz_class(7), mpz_class(0)}};
         const std::vector<size_t> perm = {0x01020304ULL, 42};
         const mpz_class c = shuffler.computeChallenge(pk, input, output, perm, proof);
-        ok &= check(c == mpz_class(156947),
-                    "mixed transcript challenge matches the spec");
+        ok &= check(c == mpz_class(156947), "mixed transcript challenge matches the spec");
     }
 
     std::cout << (ok ? "All challenge framing-width tests passed"

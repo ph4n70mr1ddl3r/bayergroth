@@ -1,13 +1,15 @@
 #include "crypto_utils.h"
-#include <stdexcept>
-#include <limits>
-#include <openssl/rand.h>
-#include <openssl/crypto.h>
-#include <cstdio>
 #include <cstddef>
+#include <cstdio>
+#include <limits>
+#include <openssl/crypto.h>
+#include <openssl/rand.h>
+#include <stdexcept>
 
-void getRandomBytesFromDevice(unsigned char* buffer, size_t size) {
-    if (size == 0) return;
+void getRandomBytesFromDevice(unsigned char *buffer, size_t size)
+{
+    if (size == 0)
+        return;
     // A null buffer with a non-zero size can never be filled. Returning
     // silently would tell the caller it now holds size random bytes when
     // nothing was written, so fail loudly like the other argument checks
@@ -19,23 +21,24 @@ void getRandomBytesFromDevice(unsigned char* buffer, size_t size) {
     // RAND_bytes takes an int length; fill in bounded chunks so a huge
     // request cannot overflow it.
     size_t remaining = size;
-    unsigned char* ptr = buffer;
+    unsigned char *ptr = buffer;
     while (remaining > 0) {
-        const int chunk = static_cast<int>(
-            remaining > static_cast<size_t>(std::numeric_limits<int>::max())
-                ? static_cast<size_t>(std::numeric_limits<int>::max())
-                : remaining);
+        const int chunk =
+            static_cast<int>(remaining > static_cast<size_t>(std::numeric_limits<int>::max())
+                                 ? static_cast<size_t>(std::numeric_limits<int>::max())
+                                 : remaining);
         if (RAND_bytes(ptr, chunk) != 1) {
             break;
         }
         ptr += chunk;
         remaining -= static_cast<size_t>(chunk);
     }
-    if (remaining == 0) return;
+    if (remaining == 0)
+        return;
 
     // Fallback: read any still-missing tail from /dev/urandom. fread() may
     // return short reads, so loop until the buffer is full.
-    FILE* f = fopen("/dev/urandom", "rb");
+    FILE *f = fopen("/dev/urandom", "rb");
     if (!f) {
         throw std::runtime_error("Failed to open /dev/urandom and OpenSSL RAND_bytes failed");
     }
@@ -51,14 +54,17 @@ void getRandomBytesFromDevice(unsigned char* buffer, size_t size) {
     fclose(f);
 }
 
-std::vector<unsigned char> getRandomBytesFromDevice(size_t size) {
+std::vector<unsigned char> getRandomBytesFromDevice(size_t size)
+{
     std::vector<unsigned char> buffer(size);
     getRandomBytesFromDevice(buffer.data(), size);
     return buffer;
 }
 
-void secureClearBytes(unsigned char* buffer, size_t size) {
-    if (size == 0) return;
+void secureClearBytes(unsigned char *buffer, size_t size)
+{
+    if (size == 0)
+        return;
     // A null buffer with a non-zero size holds no bytes to wipe. Returning
     // silently would tell the caller its secret material was cleared when
     // nothing was written, so fail loudly like getRandomBytesFromDevice
@@ -70,7 +76,8 @@ void secureClearBytes(unsigned char* buffer, size_t size) {
     OPENSSL_cleanse(buffer, size);
 }
 
-void secureClearMpz(mpz_class& val) noexcept {
+void secureClearMpz(mpz_class &val) noexcept
+{
     mpz_ptr mpz = val.get_mpz_t();
     // Wipe every allocated limb, not just the mpz_size() limbs in use.
     // Assigning a smaller value (or 0) only shrinks _mp_size: GMP keeps the
@@ -83,7 +90,7 @@ void secureClearMpz(mpz_class& val) noexcept {
     // _mp_d may point at shared storage that must not be written).
     const mp_size_t alloc = mpz->_mp_alloc;
     if (alloc > 0 && mpz->_mp_d != nullptr) {
-        mp_limb_t* limbs = mpz_limbs_write(mpz, alloc);
+        mp_limb_t *limbs = mpz_limbs_write(mpz, alloc);
         if (limbs) {
             OPENSSL_cleanse(limbs, static_cast<size_t>(alloc) * sizeof(mp_limb_t));
             mpz_limbs_finish(mpz, alloc);

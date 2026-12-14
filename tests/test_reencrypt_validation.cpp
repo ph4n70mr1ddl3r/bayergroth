@@ -5,16 +5,18 @@
 using namespace BayerGroth;
 
 namespace {
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
-}
+} // namespace
 
-int main() {
+int main()
+{
     BayerGrothShuffle sh(256);
     const KeyPair key = sh.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
     const Ciphertext ct = sh.encrypt(pk, mpz_class(5));
 
     bool ok = true;
@@ -25,8 +27,8 @@ int main() {
         bad.p = 0;
         bool threw = false;
         try {
-            (void)sh.reEncrypt(bad, ct, mpz_class(3));
-        } catch (const std::invalid_argument&) {
+            (void) sh.reEncrypt(bad, ct, mpz_class(3));
+        } catch (const std::invalid_argument &) {
             threw = true;
         } catch (...) {
         }
@@ -39,8 +41,8 @@ int main() {
         badCt.a = 0;
         bool threw = false;
         try {
-            (void)sh.reEncrypt(pk, badCt, mpz_class(3));
-        } catch (const std::invalid_argument&) {
+            (void) sh.reEncrypt(pk, badCt, mpz_class(3));
+        } catch (const std::invalid_argument &) {
             threw = true;
         } catch (...) {
         }
@@ -51,8 +53,8 @@ int main() {
     {
         bool threw = false;
         try {
-            (void)sh.reEncrypt(pk, ct, pk.q); // r must be < q
-        } catch (const std::invalid_argument&) {
+            (void) sh.reEncrypt(pk, ct, pk.q); // r must be < q
+        } catch (const std::invalid_argument &) {
             threw = true;
         } catch (...) {
         }
@@ -65,8 +67,8 @@ int main() {
         bad.p = 0;
         bool threw = false;
         try {
-            (void)sh.decrypt(bad, key.sk, ct);
-        } catch (const std::invalid_argument&) {
+            (void) sh.decrypt(bad, key.sk, ct);
+        } catch (const std::invalid_argument &) {
             threw = true;
         } catch (...) {
         }
@@ -79,8 +81,8 @@ int main() {
         badCt.b = pk.p; // not in [1,p)
         bool threw = false;
         try {
-            (void)sh.decrypt(pk, key.sk, badCt);
-        } catch (const std::invalid_argument&) {
+            (void) sh.decrypt(pk, key.sk, badCt);
+        } catch (const std::invalid_argument &) {
             threw = true;
         } catch (...) {
         }
@@ -88,6 +90,7 @@ int main() {
     }
 
     std::cout << (ok ? "All reEncrypt/decrypt validation tests passed"
-                     : "reEncrypt/decrypt validation tests FAILED") << std::endl;
+                     : "reEncrypt/decrypt validation tests FAILED")
+              << std::endl;
     return ok ? 0 : 1;
 }

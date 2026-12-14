@@ -5,14 +5,16 @@
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 // True iff every limb in limbs[0, count) is zero: no residue of the old
 // value may survive in the allocation.
-bool allZero(const mp_limb_t* limbs, size_t count) {
+bool allZero(const mp_limb_t *limbs, size_t count)
+{
     for (size_t i = 0; i < count; ++i) {
         if (limbs[i] != 0) {
             return false;
@@ -23,12 +25,13 @@ bool allZero(const mp_limb_t* limbs, size_t count) {
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // 256-bit secret with a distinct non-zero pattern in every limb (4 limbs
     // on a 64-bit limb platform, 8 on a 32-bit one).
-    const char* const secret_hex =
+    const char *const secret_hex =
         "0x4444444444444444333333333333333322222222222222221111111111111111";
 
     // secureClearMpz must wipe the whole limb allocation, not just the
@@ -42,7 +45,7 @@ int main() {
     // its mpz_class still owns, despite secureClearMpz reporting it gone.
     {
         mpz_class v(secret_hex);
-        const mp_limb_t* limbs = mpz_limbs_read(v.get_mpz_t());
+        const mp_limb_t *limbs = mpz_limbs_read(v.get_mpz_t());
         const size_t full_limbs = mpz_size(v.get_mpz_t());
         ok &= check(full_limbs >= 2 && !allZero(limbs, full_limbs),
                     "setup: secret spans multiple non-zero limbs");
@@ -51,8 +54,7 @@ int main() {
         // moved-from clearing use -- not gmpxx assignment from a temporary,
         // which may swap allocations instead).
         mpz_set_ui(v.get_mpz_t(), 5);
-        ok &= check(mpz_size(v.get_mpz_t()) == 1 &&
-                        mpz_limbs_read(v.get_mpz_t()) == limbs &&
+        ok &= check(mpz_size(v.get_mpz_t()) == 1 && mpz_limbs_read(v.get_mpz_t()) == limbs &&
                         !allZero(limbs, full_limbs),
                     "setup: shrinking to 5 keeps the allocation and its old limbs");
 
@@ -63,12 +65,11 @@ int main() {
     }
     {
         mpz_class v(secret_hex);
-        const mp_limb_t* limbs = mpz_limbs_read(v.get_mpz_t());
+        const mp_limb_t *limbs = mpz_limbs_read(v.get_mpz_t());
         const size_t full_limbs = mpz_size(v.get_mpz_t());
 
         mpz_set_ui(v.get_mpz_t(), 0);
-        ok &= check(mpz_size(v.get_mpz_t()) == 0 &&
-                        mpz_limbs_read(v.get_mpz_t()) == limbs &&
+        ok &= check(mpz_size(v.get_mpz_t()) == 0 && mpz_limbs_read(v.get_mpz_t()) == limbs &&
                         !allZero(limbs, full_limbs),
                     "setup: shrinking to 0 keeps the allocation and its old limbs");
 
@@ -83,7 +84,7 @@ int main() {
     {
         mpz_class v(secret_hex);
         v = -v;
-        const mp_limb_t* limbs = mpz_limbs_read(v.get_mpz_t());
+        const mp_limb_t *limbs = mpz_limbs_read(v.get_mpz_t());
         const size_t full_limbs = mpz_size(v.get_mpz_t());
         secureClearMpz(v);
         ok &= check(v == mpz_class(0) && allZero(limbs, full_limbs),
@@ -92,8 +93,7 @@ int main() {
     {
         mpz_class v;
         secureClearMpz(v);
-        ok &= check(v == mpz_class(0),
-                    "secureClearMpz on a default zero value is a no-op");
+        ok &= check(v == mpz_class(0), "secureClearMpz on a default zero value is a no-op");
     }
 
     std::cout << (ok ? "All secureClearMpz shrunk-limb tests passed"

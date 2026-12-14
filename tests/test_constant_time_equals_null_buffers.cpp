@@ -4,13 +4,15 @@
 using namespace BayerGroth;
 
 namespace {
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
-}
+} // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     unsigned char buf[] = {1, 2, 3};
@@ -46,6 +48,7 @@ int main() {
                 "equal non-null buffers still compare equal");
 
     std::cout << (ok ? "All constant-time null-buffer tests passed"
-                     : "Constant-time null-buffer tests FAILED") << std::endl;
+                     : "Constant-time null-buffer tests FAILED")
+              << std::endl;
     return ok ? 0 : 1;
 }

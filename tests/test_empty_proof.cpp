@@ -6,18 +6,20 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
 
     std::vector<Ciphertext> emptyInput;
     std::vector<Ciphertext> emptyOutput;
@@ -29,8 +31,9 @@ int main() {
     // accepting an arbitrary/default-constructed proof.
     {
         ShuffleProof bogus;
-        ok &= check(!shuffler.verify(pk, emptyInput, emptyOutput, std::vector<size_t>{0, 1, 2}, bogus),
-                    "empty input/output with default proof is rejected");
+        ok &= check(
+            !shuffler.verify(pk, emptyInput, emptyOutput, std::vector<size_t>{0, 1, 2}, bogus),
+            "empty input/output with default proof is rejected");
     }
 
     {
@@ -40,8 +43,9 @@ int main() {
         bogus.t = 789;
         bogus.u = 101112;
         bogus.d = 131415;
-        ok &= check(!shuffler.verify(pk, emptyInput, emptyOutput, std::vector<size_t>{0, 1, 2}, bogus),
-                    "empty input/output with garbage proof is rejected");
+        ok &= check(
+            !shuffler.verify(pk, emptyInput, emptyOutput, std::vector<size_t>{0, 1, 2}, bogus),
+            "empty input/output with garbage proof is rejected");
     }
 
     // Sanity: a real non-empty shuffle still verifies.
@@ -56,7 +60,6 @@ int main() {
                     "non-empty honest shuffle still verifies");
     }
 
-    std::cout << (ok ? "All empty-proof tests passed" : "Empty-proof tests FAILED")
-              << std::endl;
+    std::cout << (ok ? "All empty-proof tests passed" : "Empty-proof tests FAILED") << std::endl;
     return ok ? 0 : 1;
 }

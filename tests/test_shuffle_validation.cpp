@@ -7,16 +7,18 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-template <typename F>
-bool throwsInvalidArgument(F&& f) {
+template<typename F>
+bool throwsInvalidArgument(F &&f)
+{
     try {
         f();
-    } catch (const std::invalid_argument&) {
+    } catch (const std::invalid_argument &) {
         return true;
     } catch (...) {
         return false;
@@ -26,10 +28,11 @@ bool throwsInvalidArgument(F&& f) {
 
 } // namespace
 
-int main() {
+int main()
+{
     BayerGrothShuffle shuffler(256);
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
 
     std::vector<Ciphertext> input;
     for (int m = 1; m <= 3; ++m) {
@@ -45,7 +48,7 @@ int main() {
         ShuffleProof proof;
         bool worked = true;
         try {
-            (void)shuffler.shuffle(pk, input, randomness, permutation, proof);
+            (void) shuffler.shuffle(pk, input, randomness, permutation, proof);
         } catch (...) {
             worked = false;
         }
@@ -55,31 +58,31 @@ int main() {
     // Empty input is rejected (verify() mirrors this).
     ok &= check(throwsInvalidArgument([&] {
                     ShuffleProof proof;
-                    (void)shuffler.shuffle(pk, {}, {}, {}, proof);
+                    (void) shuffler.shuffle(pk, {}, {}, {}, proof);
                 }),
                 "empty input rejected");
 
     // Randomness / permutation size mismatches are rejected.
     ok &= check(throwsInvalidArgument([&] {
                     ShuffleProof proof;
-                    (void)shuffler.shuffle(pk, input, {mpz_class(1)}, permutation, proof);
+                    (void) shuffler.shuffle(pk, input, {mpz_class(1)}, permutation, proof);
                 }),
                 "randomness size mismatch rejected");
     ok &= check(throwsInvalidArgument([&] {
                     ShuffleProof proof;
-                    (void)shuffler.shuffle(pk, input, randomness, {0, 1}, proof);
+                    (void) shuffler.shuffle(pk, input, randomness, {0, 1}, proof);
                 }),
                 "permutation size mismatch rejected");
 
     // Out-of-range and non-bijective permutations are rejected.
     ok &= check(throwsInvalidArgument([&] {
                     ShuffleProof proof;
-                    (void)shuffler.shuffle(pk, input, randomness, {0, 1, 3}, proof);
+                    (void) shuffler.shuffle(pk, input, randomness, {0, 1, 3}, proof);
                 }),
                 "permutation value >= n rejected");
     ok &= check(throwsInvalidArgument([&] {
                     ShuffleProof proof;
-                    (void)shuffler.shuffle(pk, input, randomness, {0, 0, 1}, proof);
+                    (void) shuffler.shuffle(pk, input, randomness, {0, 0, 1}, proof);
                 }),
                 "non-bijective permutation rejected");
 
@@ -90,19 +93,18 @@ int main() {
         bad[1].a = 0;
         ok &= check(throwsInvalidArgument([&] {
                         ShuffleProof proof;
-                        (void)shuffler.shuffle(pk, bad, randomness, permutation, proof);
+                        (void) shuffler.shuffle(pk, bad, randomness, permutation, proof);
                     }),
                     "input ciphertext component 0 rejected");
     }
     ok &= check(throwsInvalidArgument([&] {
                     ShuffleProof proof;
-                    (void)shuffler.shuffle(
-                        pk, input, {mpz_class(1), pk.q, mpz_class(3)}, permutation, proof);
+                    (void) shuffler.shuffle(pk, input, {mpz_class(1), pk.q, mpz_class(3)},
+                                            permutation, proof);
                 }),
                 "randomness >= q rejected");
 
-    std::cout << (ok ? "All shuffle-validation tests passed"
-                     : "Shuffle-validation tests FAILED")
+    std::cout << (ok ? "All shuffle-validation tests passed" : "Shuffle-validation tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }

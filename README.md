@@ -73,7 +73,9 @@ Limitations — read before relying on this:
   `A·B` entrywise, so they carry no prover-free choice. Public keys whose
   `p` is below 256 bits are likewise rejected, however well formed: the
   floor mirrors the constructor minimum for generated keys (larger keys
-  remain acceptable to any instance).
+  remain acceptable to any instance). Keys with `p` above 16384 bits are
+  also rejected, so validation cost stays bounded against adversarial keys;
+  honestly generated keys (at most 4096 bits) are unaffected.
 - Exponentiations use GMP `mpz_powm`, which is not constant-time; the
   constant-time helpers cover comparisons only. Do not expose secret-key
   exponentiations to a timing oracle.
@@ -141,10 +143,12 @@ bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
 256..4096. All randomness is drawn from the OS CSPRNG via
 `getSecureRandom()`; there is no seedable member RNG to misuse.
 `generateKeyPair()` produces a safe prime `p = 2q + 1` of exactly
-`securityParam` bits (`q` has `securityParam - 1` bits). Externally supplied
-public keys with `p` below 256 bits are rejected by every entry point
+`securityParam` bits (`q` has `securityParam - 1` bits); the generator
+satisfies `g = e² mod p` for a uniform `e ∈ [2, q+1]`, so it always lies in
+the order-`q` subgroup. Externally supplied public keys with `p` below 256
+bits or above 16384 bits are rejected by every entry point
 (`encrypt`/`decrypt`/`reEncrypt`/`shuffle` throw, `verify` returns false);
-larger keys remain accepted regardless of the instance's parameter.
+other larger keys remain accepted regardless of the instance's parameter.
 
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
   `h = g^sk`)
@@ -194,7 +198,7 @@ bayergroth/
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 └── tests/
     ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-    ├── test_*.cpp                  # 45 regression/security tests (+ 1 CMake guard script)
+    ├── test_*.cpp                  # 47 regression/security tests (+ 1 CMake guard script)
     └── test_install_prefix_guard.cmake # CMake configure/install regression test
 ```
 

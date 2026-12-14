@@ -1,13 +1,13 @@
 #include "bayer_groth_shuffle.h"
 #include "crypto_utils.h"
-#include <stdexcept>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
-#include <cstring>
 #include <cstddef>
 #include <cstdint>
-#include <numeric>
+#include <cstring>
 #include <limits>
+#include <numeric>
+#include <openssl/crypto.h>
+#include <openssl/evp.h>
+#include <stdexcept>
 
 namespace BayerGroth {
 
@@ -25,13 +25,21 @@ static constexpr int KEYGEN_PRIME_ITERATIONS = 40;
 // down to toy groups whose discrete logarithms are trivial to solve. This
 // is a floor, not an exact size: larger generated keys remain usable.
 static constexpr size_t MIN_PUBLIC_KEY_BITS = 256;
+// Upper bound for externally supplied public keys: validation costs depend on
+// the key size, and without a cap an attacker could hand verify() a
+// multi-megabit "prime" and force minutes of Miller-Rabin/exponentiation
+// work per call. 16384 bits is far above the 4096-bit generation maximum, so
+// no honestly generated key is affected; the cap only bounds the cost of
+// validating adversarial input.
+static constexpr size_t MAX_PUBLIC_KEY_BITS = 16384;
 static constexpr size_t MAX_SHUFFLE_SIZE = 1000;
 static constexpr char PROTOCOL_ID[] = "BayerGroth2012-Shuffle-v1";
 
 // Fixed 8-byte big-endian length framing for the Fiat-Shamir transcript.
 // Using sizeof(size_t) would make the challenge platform-dependent (4-byte
 // framing on 32-bit, 8-byte on 64-bit), breaking cross-platform verification.
-static void digestSizeT(EVP_MD_CTX* ctx, size_t value) {
+static void digestSizeT(EVP_MD_CTX *ctx, size_t value)
+{
     unsigned char bytes[8];
     constexpr size_t byte_count = 8;
     // Widen to uint64_t before shifting. Shifting the size_t itself by
@@ -55,7 +63,8 @@ static void digestSizeT(EVP_MD_CTX* ctx, size_t value) {
     }
 }
 
-static bool isValidElement(const mpz_class& val, const mpz_class& mod) noexcept {
+static bool isValidElement(const mpz_class &val, const mpz_class &mod) noexcept
+{
     return val > ZERO && val < mod;
 }
 
@@ -66,14 +75,17 @@ static bool isValidElement(const mpz_class& val, const mpz_class& mod) noexcept 
 // parity into decryption results and can cancel spuriously in product
 // checks. Ciphertext b components are deliberately NOT subgroup-checked:
 // b = m * h^r inherits the message's coset, and messages span all of [1,p).
-static bool isSubgroupElement(const mpz_class& val, const PublicKey& pk) noexcept {
-    if (!isValidElement(val, pk.p)) return false;
+static bool isSubgroupElement(const mpz_class &val, const PublicKey &pk) noexcept
+{
+    if (!isValidElement(val, pk.p))
+        return false;
     mpz_class val_q;
     mpz_powm(val_q.get_mpz_t(), val.get_mpz_t(), pk.q.get_mpz_t(), pk.p.get_mpz_t());
     return val_q == ONE;
 }
 
-static size_t serializedMpzSize(const mpz_class& v) noexcept {
+static size_t serializedMpzSize(const mpz_class &v) noexcept
+{
     // mpz_sizeinbase(0, 2) == 1, but zero's magnitude serializes to zero
     // bytes (mpz_export writes nothing for it); special-case it like
     // hashMpzToDigest does, or every zero component is overcounted by a byte.
@@ -81,35 +93,47 @@ static size_t serializedMpzSize(const mpz_class& v) noexcept {
 }
 
 struct EvpMdCtx {
-    EVP_MD_CTX* ctx;
-    EvpMdCtx() : ctx(EVP_MD_CTX_new()) {
-        if (!ctx) throw std::runtime_error("Failed to create EVP_MD_CTX");
+    EVP_MD_CTX *ctx;
+    EvpMdCtx() : ctx(EVP_MD_CTX_new())
+    {
+        if (!ctx)
+            throw std::runtime_error("Failed to create EVP_MD_CTX");
     }
-    ~EvpMdCtx() {
-        if (ctx) EVP_MD_CTX_free(ctx);
+    ~EvpMdCtx()
+    {
+        if (ctx)
+            EVP_MD_CTX_free(ctx);
     }
-    EvpMdCtx(const EvpMdCtx&) = delete;
-    EvpMdCtx& operator=(const EvpMdCtx&) = delete;
-    EVP_MD_CTX* get() noexcept { return ctx; }
-    const EVP_MD_CTX* get() const noexcept { return ctx; }
+    EvpMdCtx(const EvpMdCtx &) = delete;
+    EvpMdCtx &operator=(const EvpMdCtx &) = delete;
+    EVP_MD_CTX *get() noexcept
+    {
+        return ctx;
+    }
+    const EVP_MD_CTX *get() const noexcept
+    {
+        return ctx;
+    }
 };
 
 struct GmpRandState {
     gmp_randstate_t state;
-    GmpRandState() {
+    GmpRandState()
+    {
         gmp_randinit_default(state);
     }
-    ~GmpRandState() {
+    ~GmpRandState()
+    {
         gmp_randclear(state);
     }
-    GmpRandState(const GmpRandState&) = delete;
-    GmpRandState& operator=(const GmpRandState&) = delete;
+    GmpRandState(const GmpRandState &) = delete;
+    GmpRandState &operator=(const GmpRandState &) = delete;
 };
 
 } // anonymous namespace
 
-BayerGrothShuffle::BayerGrothShuffle(int securityParam_)
-    : securityParam(securityParam_) {
+BayerGrothShuffle::BayerGrothShuffle(int securityParam_) : securityParam(securityParam_)
+{
     if (securityParam_ < 256 || securityParam_ > 4096) {
         throw std::invalid_argument("Security parameter must be between 256 and 4096 bits");
     }
@@ -122,12 +146,13 @@ BayerGrothShuffle::BayerGrothShuffle(int securityParam_)
 
 BayerGrothShuffle::~BayerGrothShuffle() noexcept = default;
 
-KeyPair::KeyPair(KeyPair&& other) noexcept
-    : pk(std::move(other.pk)), sk(std::move(other.sk)) {
+KeyPair::KeyPair(KeyPair &&other) noexcept : pk(std::move(other.pk)), sk(std::move(other.sk))
+{
     secureClearMpz(other.sk);
 }
 
-KeyPair& KeyPair::operator=(KeyPair&& other) noexcept {
+KeyPair &KeyPair::operator=(KeyPair &&other) noexcept
+{
     if (this != &other) {
         secureClearMpz(sk);
         pk = std::move(other.pk);
@@ -137,12 +162,14 @@ KeyPair& KeyPair::operator=(KeyPair&& other) noexcept {
     return *this;
 }
 
-KeyPair::~KeyPair() {
+KeyPair::~KeyPair()
+{
     secureClearMpz(sk);
 }
 
-void BayerGrothShuffle::hashMpzToDigest(void* ctx_void, const mpz_class& value) {
-    EVP_MD_CTX* ctx = static_cast<EVP_MD_CTX*>(ctx_void);
+void BayerGrothShuffle::hashMpzToDigest(void *ctx_void, const mpz_class &value)
+{
+    EVP_MD_CTX *ctx = static_cast<EVP_MD_CTX *>(ctx_void);
     // A bare concatenation of big-endian magnitudes is not injective:
     // [0x0102, 0x03] and [0x01, 0x0203] produce the same bytes, and
     // mpz_export drops the sign so -5 and 5 would collide. Commit to the
@@ -161,7 +188,7 @@ void BayerGrothShuffle::hashMpzToDigest(void* ctx_void, const mpz_class& value) 
     // transcript hashes O(n^2) values, so avoid a heap allocation per value.
     unsigned char stack_bytes[128];
     std::vector<unsigned char> heap_bytes;
-    unsigned char* bytes = stack_bytes;
+    unsigned char *bytes = stack_bytes;
     if (size > sizeof(stack_bytes)) {
         heap_bytes.resize(size);
         bytes = heap_bytes.data();
@@ -175,8 +202,10 @@ void BayerGrothShuffle::hashMpzToDigest(void* ctx_void, const mpz_class& value) 
     }
 }
 
-bool BayerGrothShuffle::isSafePrime(const mpz_class& p, const mpz_class& q) noexcept {
-    if (q <= ONE) return false;
+bool BayerGrothShuffle::isSafePrime(const mpz_class &p, const mpz_class &q) noexcept
+{
+    if (q <= ONE)
+        return false;
     mpz_class two_q_plus_one;
     mpz_mul_ui(two_q_plus_one.get_mpz_t(), q.get_mpz_t(), 2);
     mpz_add_ui(two_q_plus_one.get_mpz_t(), two_q_plus_one.get_mpz_t(), 1);
@@ -190,12 +219,19 @@ bool BayerGrothShuffle::isSafePrime(const mpz_class& p, const mpz_class& q) noex
     return q_prime && p_prime;
 }
 
-bool BayerGrothShuffle::isValidPublicKey(const PublicKey& pk) noexcept {
-    if (pk.p <= 0 || pk.q <= 0 || pk.g <= 0 || pk.h <= 0) return false;
-    if (mpz_sizeinbase(pk.p.get_mpz_t(), 2) < MIN_PUBLIC_KEY_BITS) return false;
-    if (pk.g <= ONE || pk.g >= pk.p) return false;
-    if (pk.h <= ONE || pk.h >= pk.p) return false;
-    if (constantTimeEquals(pk.g, pk.h)) return false;
+bool BayerGrothShuffle::isValidPublicKey(const PublicKey &pk) noexcept
+{
+    if (pk.p <= 0 || pk.q <= 0 || pk.g <= 0 || pk.h <= 0)
+        return false;
+    const size_t p_bits = mpz_sizeinbase(pk.p.get_mpz_t(), 2);
+    if (p_bits < MIN_PUBLIC_KEY_BITS || p_bits > MAX_PUBLIC_KEY_BITS)
+        return false;
+    if (pk.g <= ONE || pk.g >= pk.p)
+        return false;
+    if (pk.h <= ONE || pk.h >= pk.p)
+        return false;
+    if (constantTimeEquals(pk.g, pk.h))
+        return false;
 
     mpz_class p_minus_one;
     mpz_sub_ui(p_minus_one.get_mpz_t(), pk.p.get_mpz_t(), 1);
@@ -228,12 +264,14 @@ bool BayerGrothShuffle::isValidPublicKey(const PublicKey& pk) noexcept {
 
     secureClearMpz(p_minus_one);
 
-    if (!isSafePrime(pk.p, pk.q)) return false;
+    if (!isSafePrime(pk.p, pk.q))
+        return false;
 
     return true;
 }
 
-bool BayerGrothShuffle::isValidPublicKeyCached(const PublicKey& pk) const noexcept {
+bool BayerGrothShuffle::isValidPublicKeyCached(const PublicKey &pk) const noexcept
+{
     // Public keys are public values, so ordinary equality (not a
     // constant-time compare) is fine for the cache lookup.
     if (hasValidatedKey && validatedKey.p == pk.p && validatedKey.q == pk.q &&
@@ -267,7 +305,8 @@ bool BayerGrothShuffle::isValidPublicKeyCached(const PublicKey& pk) const noexce
     return true;
 }
 
-mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
+mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class &limit)
+{
     // The draw range [0, limit) is empty for limit <= 0, so there is no
     // value to return: fail loudly (like modInv/modDiv) instead of handing
     // back a deterministic 0 dressed up as secure randomness. A caller
@@ -285,7 +324,8 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
     size_t byte_count = (limit_bits + 7) / 8;
     // Small floor so tiny limits still draw from a few bytes (keeps rejection
     // probability negligible) without forcing 32 bytes for e.g. limit=3.
-    if (byte_count < 4) byte_count = 4;
+    if (byte_count < 4)
+        byte_count = 4;
 
     // Compute 256^byte_count = the size of the random range [0, 256^byte_count)
     mpz_class range_pow;
@@ -316,11 +356,13 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class& limit) {
     }
 }
 
-mpz_class BayerGrothShuffle::generateRandomNumber(const mpz_class& limit) noexcept(false) {
+mpz_class BayerGrothShuffle::generateRandomNumber(const mpz_class &limit) noexcept(false)
+{
     return getSecureRandom(limit);
 }
 
-mpz_class BayerGrothShuffle::getRandomExponent(const mpz_class& q) {
+mpz_class BayerGrothShuffle::getRandomExponent(const mpz_class &q)
+{
     // Rejection-sample instead of remapping 0 to 1, which would double the
     // probability of the exponent 1.
     mpz_class r{0};
@@ -330,7 +372,9 @@ mpz_class BayerGrothShuffle::getRandomExponent(const mpz_class& q) {
     return r;
 }
 
-std::vector<size_t> BayerGrothShuffle::generatePermutation(size_t n, std::mt19937_64& rng) noexcept(false) {
+std::vector<size_t> BayerGrothShuffle::generatePermutation(size_t n,
+                                                           std::mt19937_64 &rng) noexcept(false)
+{
     if (n > static_cast<size_t>(std::numeric_limits<int>::max())) {
         throw std::invalid_argument("Permutation size exceeds INT_MAX");
     }
@@ -343,7 +387,8 @@ std::vector<size_t> BayerGrothShuffle::generatePermutation(size_t n, std::mt1993
     return perm;
 }
 
-KeyPair BayerGrothShuffle::generateKeyPair() {
+KeyPair BayerGrothShuffle::generateKeyPair()
+{
     KeyPair keyPair;
 
     GmpRandState randState;
@@ -409,8 +454,7 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
 
     // Pin the documented bit lengths: q has exactly q_bits bits, p exactly
     // p_bits bits (guards the nextprime carry case above).
-    if (mpz_sizeinbase(q.get_mpz_t(), 2) != q_bits ||
-        mpz_sizeinbase(p.get_mpz_t(), 2) != p_bits) {
+    if (mpz_sizeinbase(q.get_mpz_t(), 2) != q_bits || mpz_sizeinbase(p.get_mpz_t(), 2) != p_bits) {
         throw std::runtime_error("Generated prime has unexpected bit length");
     }
 
@@ -423,16 +467,24 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
     int attempts = 0;
     bool found_generator = false;
 
+    // Draw the exponent uniformly from [2, q+1] (via the CSPRNG) and set
+    // g = exponent^2 mod p, which lands in the order-q subgroup. The
+    // previous search rejection-sampled uniform values from [0, 2^p_bits)
+    // with the GMP randstate (adding 2, rejecting >= p and non-subgroup
+    // draws): correct but wasteful -- about half of all draws failed the
+    // subgroup test, each costing a full exponentiation -- and routing
+    // public-parameter randomness through a non-cryptographic PRNG seeded
+    // once. This construction always accepts on the first draw (e in
+    // [2, q+1] gives e^2 != 1 mod p and (e^2)^q == 1) and uses the CSPRNG
+    // directly. (Squaring is two-to-one at one boundary pair, e = q and
+    // e = q+1, a negligible 2/q weight on a single group element.)
     while (attempts < MAX_GENERATOR_ATTEMPTS) {
-        mpz_urandomb(g_candidate.get_mpz_t(), randState.state, p_bits);
-        g_candidate = modAdd(g_candidate, TWO, keyPair.pk.p);
-        if (g_candidate >= keyPair.pk.p) {
-            ++attempts;
-            continue;
-        }
+        const mpz_class exponent = modAdd(getSecureRandom(keyPair.pk.q), TWO, keyPair.pk.q);
+        mpz_powm(g_candidate.get_mpz_t(), exponent.get_mpz_t(), TWO.get_mpz_t(),
+                 keyPair.pk.p.get_mpz_t());
 
-        mpz_powm(g_power.get_mpz_t(), g_candidate.get_mpz_t(),
-                 keyPair.pk.q.get_mpz_t(), keyPair.pk.p.get_mpz_t());
+        mpz_powm(g_power.get_mpz_t(), g_candidate.get_mpz_t(), keyPair.pk.q.get_mpz_t(),
+                 keyPair.pk.p.get_mpz_t());
 
         if (g_power == ONE && g_candidate > ONE) {
             found_generator = true;
@@ -441,14 +493,18 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
         ++attempts;
     }
 
+    // Fallback only if the loop somehow exhausts its attempts: squaring 2
+    // gives a valid order-q element whenever 2 is a quadratic residue, and
+    // the final isValidPublicKey() below remains the backstop.
     if (!found_generator) {
-        g_candidate = TWO;
-        mpz_powm(g_power.get_mpz_t(), g_candidate.get_mpz_t(),
-                 keyPair.pk.q.get_mpz_t(), keyPair.pk.p.get_mpz_t());
-        if (g_power != ONE) {
+        mpz_powm(g_candidate.get_mpz_t(), TWO.get_mpz_t(), TWO.get_mpz_t(),
+                 keyPair.pk.p.get_mpz_t());
+        mpz_powm(g_power.get_mpz_t(), g_candidate.get_mpz_t(), keyPair.pk.q.get_mpz_t(),
+                 keyPair.pk.p.get_mpz_t());
+        if (g_power != ONE || g_candidate <= ONE) {
             secureClearMpz(g_candidate);
             secureClearMpz(g_power);
-            throw std::runtime_error("Failed to find valid generator g (2 is not a generator)");
+            throw std::runtime_error("Failed to find valid generator g");
         }
         found_generator = true;
     }
@@ -464,8 +520,8 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
         keyPair.sk = getSecureRandom(keyPair.pk.q);
     } while (keyPair.sk <= ONE);
 
-    mpz_powm(keyPair.pk.h.get_mpz_t(), keyPair.pk.g.get_mpz_t(),
-             keyPair.sk.get_mpz_t(), keyPair.pk.p.get_mpz_t());
+    mpz_powm(keyPair.pk.h.get_mpz_t(), keyPair.pk.g.get_mpz_t(), keyPair.sk.get_mpz_t(),
+             keyPair.pk.p.get_mpz_t());
 
     if (!isValidPublicKey(keyPair.pk)) {
         throw std::runtime_error("Generated invalid public key");
@@ -474,7 +530,8 @@ KeyPair BayerGrothShuffle::generateKeyPair() {
     return keyPair;
 }
 
-Ciphertext BayerGrothShuffle::encrypt(const PublicKey& pk, const mpz_class& message) {
+Ciphertext BayerGrothShuffle::encrypt(const PublicKey &pk, const mpz_class &message)
+{
     if (!isValidPublicKeyCached(pk)) {
         throw std::invalid_argument("Invalid public key parameters");
     }
@@ -495,14 +552,17 @@ Ciphertext BayerGrothShuffle::encrypt(const PublicKey& pk, const mpz_class& mess
     return ct;
 }
 
-Ciphertext BayerGrothShuffle::reEncrypt(const PublicKey& pk, const Ciphertext& ct, const mpz_class& r) {
+Ciphertext BayerGrothShuffle::reEncrypt(const PublicKey &pk, const Ciphertext &ct,
+                                        const mpz_class &r)
+{
     if (!isValidPublicKeyCached(pk)) {
         throw std::invalid_argument("Invalid public key parameters");
     }
     // a must lie in the order-q subgroup; b is range-checked only (see
     // isSubgroupElement).
     if (!isSubgroupElement(ct.a, pk) || !isValidElement(ct.b, pk.p)) {
-        throw std::invalid_argument("Ciphertext components must be in range [1, p) with a in the order-q subgroup");
+        throw std::invalid_argument(
+            "Ciphertext components must be in range [1, p) with a in the order-q subgroup");
     }
     if (r < ZERO || r >= pk.q) {
         throw std::invalid_argument("Re-encryption randomness must be in range [0, q)");
@@ -510,7 +570,9 @@ Ciphertext BayerGrothShuffle::reEncrypt(const PublicKey& pk, const Ciphertext& c
     return reEncryptUnchecked(pk, ct, r);
 }
 
-Ciphertext BayerGrothShuffle::reEncryptUnchecked(const PublicKey& pk, const Ciphertext& ct, const mpz_class& r) {
+Ciphertext BayerGrothShuffle::reEncryptUnchecked(const PublicKey &pk, const Ciphertext &ct,
+                                                 const mpz_class &r)
+{
     Ciphertext result;
 
     mpz_powm(result.a.get_mpz_t(), pk.g.get_mpz_t(), r.get_mpz_t(), pk.p.get_mpz_t());
@@ -522,7 +584,9 @@ Ciphertext BayerGrothShuffle::reEncryptUnchecked(const PublicKey& pk, const Ciph
     return result;
 }
 
-mpz_class BayerGrothShuffle::decrypt(const PublicKey& pk, const mpz_class& sk, const Ciphertext& ct) const {
+mpz_class BayerGrothShuffle::decrypt(const PublicKey &pk, const mpz_class &sk,
+                                     const Ciphertext &ct) const
+{
     if (!isValidPublicKeyCached(pk)) {
         throw std::invalid_argument("Invalid public key parameters");
     }
@@ -530,7 +594,8 @@ mpz_class BayerGrothShuffle::decrypt(const PublicKey& pk, const mpz_class& sk, c
     // scale the plaintext by (-1)^sk, leaking secret-key parity. b is
     // range-checked only (see isSubgroupElement).
     if (!isSubgroupElement(ct.a, pk) || !isValidElement(ct.b, pk.p)) {
-        throw std::invalid_argument("Ciphertext components must be in range [1, p) with a in the order-q subgroup");
+        throw std::invalid_argument(
+            "Ciphertext components must be in range [1, p) with a in the order-q subgroup");
     }
     if (sk <= ZERO || sk >= pk.q) {
         throw std::invalid_argument("Secret key must be in range [1, q)");
@@ -551,7 +616,8 @@ mpz_class BayerGrothShuffle::decrypt(const PublicKey& pk, const mpz_class& sk, c
     return message;
 }
 
-bool BayerGrothShuffle::constantTimeEquals(const mpz_class& a, const mpz_class& b) noexcept {
+bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &b) noexcept
+{
     // The padded buffers below are heap allocations, and this function is
     // noexcept (verify() relies on that). Fail closed on bad_alloc instead
     // of terminating: reporting "not equal" is always the safe answer for
@@ -564,7 +630,8 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class& a, const mpz_class& 
         size_t b_bytes = (b_size + 7) / 8;
 
         size_t max_bytes = std::max(a_bytes, b_bytes);
-        if (max_bytes < 32) max_bytes = 32;
+        if (max_bytes < 32)
+            max_bytes = 32;
 
         std::vector<unsigned char> a_padded(max_bytes, 0);
         std::vector<unsigned char> b_padded(max_bytes, 0);
@@ -599,7 +666,9 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class& a, const mpz_class& 
     }
 }
 
-bool BayerGrothShuffle::constantTimeEquals(const unsigned char* a, size_t a_len, const unsigned char* b, size_t b_len) noexcept {
+bool BayerGrothShuffle::constantTimeEquals(const unsigned char *a, size_t a_len,
+                                           const unsigned char *b, size_t b_len) noexcept
+{
     // A null buffer with a non-zero length cannot be read: report inequality
     // instead of dereferencing it (this function is noexcept, so the
     // dereference would be unrecoverable UB rather than a catchable error).
@@ -621,11 +690,9 @@ bool BayerGrothShuffle::constantTimeEquals(const unsigned char* a, size_t a_len,
     return result == 0;
 }
 
-void BayerGrothShuffle::generateCommitments(
-    const PublicKey& pk,
-    size_t n,
-    ShuffleProof& proof,
-    std::vector<std::vector<mpz_class>>& S_matrix) {
+void BayerGrothShuffle::generateCommitments(const PublicKey &pk, size_t n, ShuffleProof &proof,
+                                            std::vector<std::vector<mpz_class>> &S_matrix)
+{
 
     // assign() (not resize()) so every row is replaced: a reused proof from a
     // differently sized shuffle must not keep stale rows. S is the caller's
@@ -639,7 +706,7 @@ void BayerGrothShuffle::generateCommitments(
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < n; ++j) {
             S_matrix[i][j] = getRandomExponent(pk.q);
-            const mpz_class& s = S_matrix[i][j];
+            const mpz_class &s = S_matrix[i][j];
             mpz_powm(proof.A[i][j].get_mpz_t(), pk.g.get_mpz_t(), s.get_mpz_t(), pk.p.get_mpz_t());
             mpz_powm(proof.B[i][j].get_mpz_t(), pk.h.get_mpz_t(), s.get_mpz_t(), pk.p.get_mpz_t());
 
@@ -654,15 +721,16 @@ void BayerGrothShuffle::generateCommitments(
     }
 }
 
-mpz_class BayerGrothShuffle::computeChallenge(
-    const PublicKey& pk,
-    const std::vector<Ciphertext>& input,
-    const std::vector<Ciphertext>& output,
-    const std::vector<size_t>& permutation,
-    const ShuffleProof& proof) const {
+mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
+                                              const std::vector<Ciphertext> &input,
+                                              const std::vector<Ciphertext> &output,
+                                              const std::vector<size_t> &permutation,
+                                              const ShuffleProof &proof) const
+{
 
     if (pk.q <= ONE) {
-        throw std::invalid_argument("Public key subgroup order q must be greater than 1 for the challenge");
+        throw std::invalid_argument(
+            "Public key subgroup order q must be greater than 1 for the challenge");
     }
 
     unsigned char hash[EVP_MAX_MD_SIZE];
@@ -725,7 +793,7 @@ mpz_class BayerGrothShuffle::computeChallenge(
     size_t input_size = input.size();
     digestSizeT(evpCtx.get(), input_size);
 
-    for (const auto& ct : input) {
+    for (const auto &ct : input) {
         hashMpzToDigest(evpCtx.get(), ct.a);
         hashMpzToDigest(evpCtx.get(), ct.b);
     }
@@ -733,7 +801,7 @@ mpz_class BayerGrothShuffle::computeChallenge(
     size_t output_size = output.size();
     digestSizeT(evpCtx.get(), output_size);
 
-    for (const auto& ct : output) {
+    for (const auto &ct : output) {
         hashMpzToDigest(evpCtx.get(), ct.a);
         hashMpzToDigest(evpCtx.get(), ct.b);
     }
@@ -757,14 +825,13 @@ mpz_class BayerGrothShuffle::computeChallenge(
     return challenge % pk.q;
 }
 
-void BayerGrothShuffle::computeResponses(
-    const PublicKey& pk,
-    const std::vector<std::vector<mpz_class>>& S_matrix,
-    const std::vector<mpz_class>& inputRand,
-    const std::vector<mpz_class>& outputRand,
-    const std::vector<size_t>& permutation,
-    const mpz_class& challenge,
-    ShuffleProof& proof) {
+void BayerGrothShuffle::computeResponses(const PublicKey &pk,
+                                         const std::vector<std::vector<mpz_class>> &S_matrix,
+                                         const std::vector<mpz_class> &inputRand,
+                                         const std::vector<mpz_class> &outputRand,
+                                         const std::vector<size_t> &permutation,
+                                         const mpz_class &challenge, ShuffleProof &proof)
+{
 
     size_t n = permutation.size();
 
@@ -784,13 +851,21 @@ void BayerGrothShuffle::computeResponses(
         inv_perm[permutation[j]] = j;
     }
 
+    // Row/col sums with a single final reduction per sum: accumulating raw
+    // (unreduced) values and reducing once at the end avoids 2n^2 modular
+    // divisions. Entries are in [0, q), so each raw sum stays below n*q --
+    // small next to the exponentiations elsewhere.
     std::vector<mpz_class> row_sum(n, ZERO);
     std::vector<mpz_class> col_sum(n, ZERO);
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < n; ++j) {
-            row_sum[i] = modAdd(row_sum[i], S_matrix[i][j], pk.q);
-            col_sum[j] = modAdd(col_sum[j], S_matrix[i][j], pk.q);
+            row_sum[i] += S_matrix[i][j];
+            col_sum[j] += S_matrix[i][j];
         }
+    }
+    for (size_t i = 0; i < n; ++i) {
+        row_sum[i] = modAdd(row_sum[i], ZERO, pk.q);
+        col_sum[i] = modAdd(col_sum[i], ZERO, pk.q);
     }
 
     for (size_t i = 0; i < n; ++i) {
@@ -823,8 +898,9 @@ void BayerGrothShuffle::computeResponses(
 
     mpz_class sum_all_s = ZERO;
     for (size_t i = 0; i < n; ++i) {
-        sum_all_s = modAdd(sum_all_s, row_sum[i], pk.q);
+        sum_all_s += row_sum[i];
     }
+    sum_all_s = modAdd(sum_all_s, ZERO, pk.q);
 
     mpz_class sum_s_c = modMul(sum_all_s, challenge, pk.q);
 
@@ -838,12 +914,12 @@ void BayerGrothShuffle::computeResponses(
     proof.d = prod_d;
 }
 
-std::vector<Ciphertext> BayerGrothShuffle::shuffle(
-    const PublicKey& pk,
-    const std::vector<Ciphertext>& input,
-    const std::vector<mpz_class>& randomness,
-    const std::vector<size_t>& permutation,
-    ShuffleProof& proof) {
+std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
+                                                   const std::vector<Ciphertext> &input,
+                                                   const std::vector<mpz_class> &randomness,
+                                                   const std::vector<size_t> &permutation,
+                                                   ShuffleProof &proof)
+{
 
     if (!isValidPublicKeyCached(pk)) {
         throw std::invalid_argument("Invalid public key parameters");
@@ -855,7 +931,8 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
         throw std::invalid_argument("Input array cannot be empty");
     }
     if (n > MAX_SHUFFLE_SIZE) {
-        throw std::invalid_argument("Shuffle size exceeds maximum allowed (" + std::to_string(MAX_SHUFFLE_SIZE) + ")");
+        throw std::invalid_argument("Shuffle size exceeds maximum allowed (" +
+                                    std::to_string(MAX_SHUFFLE_SIZE) + ")");
     }
     if (randomness.size() != n) {
         throw std::invalid_argument("Randomness size must match input size");
@@ -883,7 +960,8 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     // (previously via reEncrypt()).
     for (size_t i = 0; i < n; ++i) {
         if (!isSubgroupElement(input[i].a, pk) || !isValidElement(input[i].b, pk.p)) {
-            throw std::invalid_argument("Input ciphertext components must be in range [1, p) with a in the order-q subgroup");
+            throw std::invalid_argument("Input ciphertext components must be in range [1, p) with "
+                                        "a in the order-q subgroup");
         }
         if (randomness[i] < ZERO || randomness[i] >= pk.q) {
             throw std::invalid_argument("Re-encryption randomness must be in range [0, q)");
@@ -895,15 +973,17 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     // generateCommitments/computeChallenge) wipes it instead of leaving it
     // in freed heap memory.
     struct MpzVectorGuard {
-        std::vector<mpz_class>& vec;
-        explicit MpzVectorGuard(std::vector<mpz_class>& v) noexcept : vec(v) {}
-        ~MpzVectorGuard() noexcept {
-            for (auto& val : vec) {
+        std::vector<mpz_class> &vec;
+        explicit MpzVectorGuard(std::vector<mpz_class> &v) noexcept : vec(v)
+        {}
+        ~MpzVectorGuard() noexcept
+        {
+            for (auto &val : vec) {
                 secureClearMpz(val);
             }
         }
-        MpzVectorGuard(const MpzVectorGuard&) = delete;
-        MpzVectorGuard& operator=(const MpzVectorGuard&) = delete;
+        MpzVectorGuard(const MpzVectorGuard &) = delete;
+        MpzVectorGuard &operator=(const MpzVectorGuard &) = delete;
     };
     std::vector<mpz_class> outputRand(n);
     const MpzVectorGuard output_rand_guard(outputRand);
@@ -929,17 +1009,19 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     // computeResponses() failure -- clearing only on the success path below
     // would leave the exponents resident in freed heap memory after a throw.
     struct SecretMatrixGuard {
-        std::vector<std::vector<mpz_class>>& matrix;
-        explicit SecretMatrixGuard(std::vector<std::vector<mpz_class>>& m) noexcept : matrix(m) {}
-        ~SecretMatrixGuard() noexcept {
-            for (auto& row : matrix) {
-                for (auto& val : row) {
+        std::vector<std::vector<mpz_class>> &matrix;
+        explicit SecretMatrixGuard(std::vector<std::vector<mpz_class>> &m) noexcept : matrix(m)
+        {}
+        ~SecretMatrixGuard() noexcept
+        {
+            for (auto &row : matrix) {
+                for (auto &val : row) {
                     secureClearMpz(val);
                 }
             }
         }
-        SecretMatrixGuard(const SecretMatrixGuard&) = delete;
-        SecretMatrixGuard& operator=(const SecretMatrixGuard&) = delete;
+        SecretMatrixGuard(const SecretMatrixGuard &) = delete;
+        SecretMatrixGuard &operator=(const SecretMatrixGuard &) = delete;
     };
     // S is guarded before generateCommitments() fills it in place, so a
     // throw mid-generation (e.g. a CSPRNG failure) still wipes the
@@ -952,13 +1034,16 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
 
     mpz_class sum_output_rand = ZERO;
     for (size_t i = 0; i < n; ++i) {
-        sum_output_rand = modAdd(sum_output_rand, outputRand[i], pk.q);
+        sum_output_rand += outputRand[i];
     }
+    sum_output_rand = modAdd(sum_output_rand, ZERO, pk.q);
     mpz_class sum_input_rand = ZERO;
     for (size_t i = 0; i < n; ++i) {
-        sum_input_rand = modAdd(sum_input_rand, randomness[i], pk.q);
+        sum_input_rand += randomness[i];
     }
-    mpz_class expected_sum_z1 = modAdd(sum_output_rand, modMul(challenge, sum_input_rand, pk.q), pk.q);
+    sum_input_rand = modAdd(sum_input_rand, ZERO, pk.q);
+    mpz_class expected_sum_z1 =
+        modAdd(sum_output_rand, modMul(challenge, sum_input_rand, pk.q), pk.q);
 
     computeResponses(pk, S_matrix, randomness, outputRand, permutation, challenge, proof);
     // S_matrix is wiped by s_guard when this function returns.
@@ -973,13 +1058,11 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(
     return output;
 }
 
-bool BayerGrothShuffle::verifyEquations(
-    const PublicKey& pk,
-    const std::vector<Ciphertext>& input,
-    const std::vector<Ciphertext>& output,
-    const std::vector<size_t>& permutation,
-    const ShuffleProof& proof,
-    const mpz_class& challenge) const {
+bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<Ciphertext> &input,
+                                        const std::vector<Ciphertext> &output,
+                                        const std::vector<size_t> &permutation,
+                                        const ShuffleProof &proof, const mpz_class &challenge) const
+{
 
     // isValidPublicKey() is checked once by verify(); repeating it here would
     // redo two 100-round Miller-Rabin tests and two full exponentiations.
@@ -1000,36 +1083,31 @@ bool BayerGrothShuffle::verifyEquations(
             // D needs no separate membership test: it must equal A_ij * B_ij
             // entrywise (see generateCommitments), which also makes D a
             // subgroup member and leaves it no prover-free choice.
-            if (!isSubgroupElement(proof.A[i][j], pk) ||
-                !isSubgroupElement(proof.B[i][j], pk) ||
+            if (!isSubgroupElement(proof.A[i][j], pk) || !isSubgroupElement(proof.B[i][j], pk) ||
                 proof.D[i][j] != modMul(proof.A[i][j], proof.B[i][j], pk.p)) {
                 return false;
             }
         }
     }
 
-    if (proof.z1.size() != n || proof.z2.size() != n ||
-        proof.z3.size() != n || proof.z4.size() != n ||
-        proof.z5.size() != n || proof.z6.size() != n ||
+    if (proof.z1.size() != n || proof.z2.size() != n || proof.z3.size() != n ||
+        proof.z4.size() != n || proof.z5.size() != n || proof.z6.size() != n ||
         proof.z7.size() != n || proof.z8.size() != n) {
         return false;
     }
 
     for (size_t i = 0; i < n; ++i) {
-        if (proof.z1[i] < ZERO || proof.z1[i] >= pk.q ||
-            proof.z2[i] < ZERO || proof.z2[i] >= pk.q ||
-            proof.z3[i] < ZERO || proof.z3[i] >= pk.q ||
-            proof.z4[i] < ZERO || proof.z4[i] >= pk.q ||
-            proof.z5[i] < ZERO || proof.z5[i] >= pk.q ||
-            proof.z6[i] < ZERO || proof.z6[i] >= pk.q ||
-            proof.z7[i] < ZERO || proof.z7[i] >= pk.q ||
-            proof.z8[i] < ZERO || proof.z8[i] >= pk.q) {
+        if (proof.z1[i] < ZERO || proof.z1[i] >= pk.q || proof.z2[i] < ZERO ||
+            proof.z2[i] >= pk.q || proof.z3[i] < ZERO || proof.z3[i] >= pk.q ||
+            proof.z4[i] < ZERO || proof.z4[i] >= pk.q || proof.z5[i] < ZERO ||
+            proof.z5[i] >= pk.q || proof.z6[i] < ZERO || proof.z6[i] >= pk.q ||
+            proof.z7[i] < ZERO || proof.z7[i] >= pk.q || proof.z8[i] < ZERO ||
+            proof.z8[i] >= pk.q) {
             return false;
         }
     }
 
-    if (proof.z9 < ZERO || proof.z9 >= pk.q ||
-        proof.z10 < ZERO || proof.z10 >= pk.q ||
+    if (proof.z9 < ZERO || proof.z9 >= pk.q || proof.z10 < ZERO || proof.z10 >= pk.q ||
         !isSubgroupElement(proof.t, pk) || !isSubgroupElement(proof.u, pk) ||
         !isSubgroupElement(proof.d, pk)) {
         return false;
@@ -1051,10 +1129,13 @@ bool BayerGrothShuffle::verifyEquations(
     // Permutation size/bijection was already checked in verify() before
     // hashing; verifyEquations assumes it holds.
 
+    // Single-reduction accumulation (as in computeResponses): raw sum, one
+    // reduction at the end, instead of n modular divisions.
     mpz_class sum_z1 = ZERO;
     for (size_t i = 0; i < n; ++i) {
-        sum_z1 = modAdd(sum_z1, proof.z1[i], pk.q);
+        sum_z1 += proof.z1[i];
     }
+    sum_z1 = modAdd(sum_z1, ZERO, pk.q);
 
     mpz_class g_sum_z1 = modExp(pk.g, sum_z1, pk.p);
     if (!constantTimeEquals(g_sum_z1, proof.t)) {
@@ -1078,14 +1159,12 @@ bool BayerGrothShuffle::verifyEquations(
     for (size_t i = 0; i < n; ++i) {
         const size_t src = permutation[i];
         const mpz_class input_rand = modSub(proof.z2[src], proof.z5[src], pk.q);
-        const mpz_class output_rand = modSub(
-            proof.z1[i], modMul(challenge, input_rand, pk.q), pk.q);
+        const mpz_class output_rand =
+            modSub(proof.z1[i], modMul(challenge, input_rand, pk.q), pk.q);
         const mpz_class exponent = modAdd(input_rand, output_rand, pk.q);
 
-        const mpz_class expected_a = modMul(
-            input[src].a, modExp(pk.g, exponent, pk.p), pk.p);
-        const mpz_class expected_b = modMul(
-            input[src].b, modExp(pk.h, exponent, pk.p), pk.p);
+        const mpz_class expected_a = modMul(input[src].a, modExp(pk.g, exponent, pk.p), pk.p);
+        const mpz_class expected_b = modMul(input[src].b, modExp(pk.h, exponent, pk.p), pk.p);
         if (!constantTimeEquals(expected_a, output[i].a) ||
             !constantTimeEquals(expected_b, output[i].b)) {
             return false;
@@ -1105,10 +1184,11 @@ bool BayerGrothShuffle::verifyEquations(
 
     mpz_class sum_z2 = ZERO;
     for (size_t i = 0; i < n; ++i) {
-        sum_z2 = modAdd(sum_z2, proof.z2[i], pk.q);
+        sum_z2 += proof.z2[i];
     }
-    mpz_class reencryption_exponent = modMul(
-        modSub(challenge, ONE, pk.q), modSub(sum_z2, proof.z9, pk.q), pk.q);
+    sum_z2 = modAdd(sum_z2, ZERO, pk.q);
+    mpz_class reencryption_exponent =
+        modMul(modSub(challenge, ONE, pk.q), modSub(sum_z2, proof.z9, pk.q), pk.q);
 
     mpz_class input_a_inverse = modInv(input_a_product, pk.p);
     mpz_class expected_t = modMul(output_a_product, input_a_inverse, pk.p);
@@ -1209,12 +1289,11 @@ bool BayerGrothShuffle::verifyEquations(
     return true;
 }
 
-bool BayerGrothShuffle::verify(
-    const PublicKey& pk,
-    const std::vector<Ciphertext>& input,
-    const std::vector<Ciphertext>& output,
-    const std::vector<size_t>& permutation,
-    const ShuffleProof& proof) const noexcept {
+bool BayerGrothShuffle::verify(const PublicKey &pk, const std::vector<Ciphertext> &input,
+                               const std::vector<Ciphertext> &output,
+                               const std::vector<size_t> &permutation,
+                               const ShuffleProof &proof) const noexcept
+{
 
     if (!isValidPublicKeyCached(pk)) {
         return false;
@@ -1278,7 +1357,9 @@ bool BayerGrothShuffle::verify(
     }
 }
 
-mpz_class BayerGrothShuffle::modExp(const mpz_class& base, const mpz_class& exp, const mpz_class& mod) noexcept {
+mpz_class BayerGrothShuffle::modExp(const mpz_class &base, const mpz_class &exp,
+                                    const mpz_class &mod) noexcept
+{
     if (exp < ZERO || mod <= ONE) {
         return mpz_class(0);
     }
@@ -1290,7 +1371,8 @@ mpz_class BayerGrothShuffle::modExp(const mpz_class& base, const mpz_class& exp,
     return result;
 }
 
-mpz_class BayerGrothShuffle::modInv(const mpz_class& a, const mpz_class& mod) noexcept(false) {
+mpz_class BayerGrothShuffle::modInv(const mpz_class &a, const mpz_class &mod) noexcept(false)
+{
     if (a == ZERO) {
         throw std::invalid_argument("Cannot compute modular inverse of zero");
     }
@@ -1304,37 +1386,74 @@ mpz_class BayerGrothShuffle::modInv(const mpz_class& a, const mpz_class& mod) no
     return result;
 }
 
-mpz_class BayerGrothShuffle::modAdd(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept {
+mpz_class BayerGrothShuffle::modAdd(const mpz_class &a, const mpz_class &b,
+                                    const mpz_class &mod) noexcept
+{
     if (mod <= ZERO) {
         return mpz_class(0);
     }
-    mpz_class result = a + b;
-    result %= mod;
-    if (result < 0) result += mod;
-    return result;
+    // Fast path for in-range operands (the overwhelmingly common case in
+    // the shuffle loops): a single conditional subtraction instead of a
+    // full division. Out-of-range operands fall back to canonicalizing
+    // first, which keeps the result identical for every input.
+    if (a >= ZERO && a < mod && b >= ZERO && b < mod) {
+        mpz_class result = a + b;
+        if (result >= mod)
+            result -= mod;
+        return result;
+    }
+    mpz_class ra = a % mod;
+    if (ra < 0)
+        ra += mod;
+    mpz_class rb = b % mod;
+    if (rb < 0)
+        rb += mod;
+    ra += rb;
+    if (ra >= mod)
+        ra -= mod;
+    return ra;
 }
 
-mpz_class BayerGrothShuffle::modSub(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept {
+mpz_class BayerGrothShuffle::modSub(const mpz_class &a, const mpz_class &b,
+                                    const mpz_class &mod) noexcept
+{
     if (mod <= ZERO) {
         return mpz_class(0);
     }
-    mpz_class result = a - b;
-    result %= mod;
-    if (result < 0) result += mod;
-    return result;
+    if (a >= ZERO && a < mod && b >= ZERO && b < mod) {
+        mpz_class result = a - b;
+        if (result < 0)
+            result += mod;
+        return result;
+    }
+    mpz_class ra = a % mod;
+    if (ra < 0)
+        ra += mod;
+    mpz_class rb = b % mod;
+    if (rb < 0)
+        rb += mod;
+    ra -= rb;
+    if (ra < 0)
+        ra += mod;
+    return ra;
 }
 
-mpz_class BayerGrothShuffle::modMul(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept {
+mpz_class BayerGrothShuffle::modMul(const mpz_class &a, const mpz_class &b,
+                                    const mpz_class &mod) noexcept
+{
     if (mod <= ZERO) {
         return mpz_class(0);
     }
     mpz_class result = a * b;
     result %= mod;
-    if (result < 0) result += mod;
+    if (result < 0)
+        result += mod;
     return result;
 }
 
-mpz_class BayerGrothShuffle::modDiv(const mpz_class& a, const mpz_class& b, const mpz_class& mod) noexcept(false) {
+mpz_class BayerGrothShuffle::modDiv(const mpz_class &a, const mpz_class &b,
+                                    const mpz_class &mod) noexcept(false)
+{
     if (b == ZERO) {
         throw std::invalid_argument("Division by zero in modular arithmetic");
     }
@@ -1348,25 +1467,37 @@ mpz_class BayerGrothShuffle::modDiv(const mpz_class& a, const mpz_class& b, cons
     return modMul(a, b_inv, mod);
 }
 
-size_t estimateProofSize(const ShuffleProof& proof) noexcept {
+size_t estimateProofSize(const ShuffleProof &proof) noexcept
+{
     size_t size = 0;
-    for (const auto& row : proof.A) {
-        for (const auto& val : row) size += serializedMpzSize(val);
+    for (const auto &row : proof.A) {
+        for (const auto &val : row)
+            size += serializedMpzSize(val);
     }
-    for (const auto& row : proof.B) {
-        for (const auto& val : row) size += serializedMpzSize(val);
+    for (const auto &row : proof.B) {
+        for (const auto &val : row)
+            size += serializedMpzSize(val);
     }
-    for (const auto& row : proof.D) {
-        for (const auto& val : row) size += serializedMpzSize(val);
+    for (const auto &row : proof.D) {
+        for (const auto &val : row)
+            size += serializedMpzSize(val);
     }
-    for (const auto& val : proof.z1) size += serializedMpzSize(val);
-    for (const auto& val : proof.z2) size += serializedMpzSize(val);
-    for (const auto& val : proof.z3) size += serializedMpzSize(val);
-    for (const auto& val : proof.z4) size += serializedMpzSize(val);
-    for (const auto& val : proof.z5) size += serializedMpzSize(val);
-    for (const auto& val : proof.z6) size += serializedMpzSize(val);
-    for (const auto& val : proof.z7) size += serializedMpzSize(val);
-    for (const auto& val : proof.z8) size += serializedMpzSize(val);
+    for (const auto &val : proof.z1)
+        size += serializedMpzSize(val);
+    for (const auto &val : proof.z2)
+        size += serializedMpzSize(val);
+    for (const auto &val : proof.z3)
+        size += serializedMpzSize(val);
+    for (const auto &val : proof.z4)
+        size += serializedMpzSize(val);
+    for (const auto &val : proof.z5)
+        size += serializedMpzSize(val);
+    for (const auto &val : proof.z6)
+        size += serializedMpzSize(val);
+    for (const auto &val : proof.z7)
+        size += serializedMpzSize(val);
+    for (const auto &val : proof.z8)
+        size += serializedMpzSize(val);
     size += serializedMpzSize(proof.z9);
     size += serializedMpzSize(proof.z10);
     size += serializedMpzSize(proof.t);
@@ -1375,7 +1506,8 @@ size_t estimateProofSize(const ShuffleProof& proof) noexcept {
     return size;
 }
 
-size_t estimateCiphertextSize(const Ciphertext& ct) noexcept {
+size_t estimateCiphertextSize(const Ciphertext &ct) noexcept
+{
     return serializedMpzSize(ct.a) + serializedMpzSize(ct.b);
 }
 

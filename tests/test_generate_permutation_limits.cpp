@@ -11,14 +11,16 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
     std::mt19937_64 rng(42);
 
@@ -47,9 +49,8 @@ int main() {
     {
         bool threw = false;
         try {
-            (void)BayerGrothShuffle::generatePermutation(
-                static_cast<size_t>(INT_MAX) + 1, rng);
-        } catch (const std::invalid_argument&) {
+            (void) BayerGrothShuffle::generatePermutation(static_cast<size_t>(INT_MAX) + 1, rng);
+        } catch (const std::invalid_argument &) {
             threw = true;
         } catch (...) {
             threw = false;

@@ -7,14 +7,16 @@ using namespace CardShuffle;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // Card is a plain struct with public fields, so a caller can store a
@@ -46,8 +48,8 @@ int main() {
         card.suit = static_cast<Suit>(std::numeric_limits<int>::max());
         ok &= check(!card.isValid(), "suit INT_MAX with rank -1 is invalid");
         ok &= check(card.toInt() == -1, "suit INT_MAX toInt() returns -1");
-        ok &= check(card.toString() == "Unknown",
-                    "suit INT_MAX toString() returns the placeholder");
+        ok &=
+            check(card.toString() == "Unknown", "suit INT_MAX toString() returns the placeholder");
     }
 
     // The four real suits stay valid and round-trip.
@@ -59,8 +61,7 @@ int main() {
         ok &= check(card.toInt() == s * 13 + 12, "in-range suit toInt() is correct");
     }
 
-    std::cout << (ok ? "All invalid-card-suit tests passed"
-                     : "Invalid-card-suit tests FAILED")
+    std::cout << (ok ? "All invalid-card-suit tests passed" : "Invalid-card-suit tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }

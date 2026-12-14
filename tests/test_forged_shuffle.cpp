@@ -7,24 +7,25 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-ShuffleProof forgeProof(BayerGrothShuffle& shuffler,
-                        const PublicKey& pk,
-                        const std::vector<Ciphertext>& input,
-                        const std::vector<Ciphertext>& output) {
+ShuffleProof forgeProof(BayerGrothShuffle &shuffler, const PublicKey &pk,
+                        const std::vector<Ciphertext> &input, const std::vector<Ciphertext> &output)
+{
     const size_t n = input.size();
-    const mpz_class& p = pk.p;
-    const mpz_class& q = pk.q;
+    const mpz_class &p = pk.p;
+    const mpz_class &q = pk.q;
 
     for (int attempt = 0; attempt < 100; ++attempt) {
         ShuffleProof proof;
         const std::vector<size_t> identityPerm = [&] {
             std::vector<size_t> id(n);
-            for (size_t i = 0; i < n; ++i) id[i] = i;
+            for (size_t i = 0; i < n; ++i)
+                id[i] = i;
             return id;
         }();
         proof.A.assign(n, std::vector<mpz_class>(n));
@@ -41,7 +42,8 @@ ShuffleProof forgeProof(BayerGrothShuffle& shuffler,
             }
         }
 
-        const mpz_class challenge = shuffler.computeChallenge(pk, input, output, identityPerm, proof);
+        const mpz_class challenge =
+            shuffler.computeChallenge(pk, input, output, identityPerm, proof);
         if (challenge == 0 || challenge == 1) {
             continue;
         }
@@ -95,7 +97,8 @@ ShuffleProof forgeProof(BayerGrothShuffle& shuffler,
 
 } // namespace
 
-int main() {
+int main()
+{
     std::mt19937_64 rng(20261130);
     BayerGrothShuffle shuffler(256);
 
@@ -108,7 +111,7 @@ int main() {
 
     const std::vector<size_t> permutation = {2, 0, 1};
     std::vector<mpz_class> randomness(input.size());
-    for (auto& r : randomness) {
+    for (auto &r : randomness) {
         r = shuffler.generateRandomNumber(key.pk.q);
     }
 
@@ -129,7 +132,6 @@ int main() {
     ok &= check(!shuffler.verify(key.pk, input, forgedOutput, std::vector<size_t>{0, 1, 2}, forged),
                 "forged proof for an output that is not a shuffle is rejected");
 
-    std::cout << (ok ? "All forged-proof tests passed" : "Forged-proof tests FAILED")
-              << std::endl;
+    std::cout << (ok ? "All forged-proof tests passed" : "Forged-proof tests FAILED") << std::endl;
     return ok ? 0 : 1;
 }

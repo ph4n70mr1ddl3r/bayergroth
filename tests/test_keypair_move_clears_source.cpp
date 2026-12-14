@@ -6,14 +6,16 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // Move-construction must clear the source's secret key: a default
@@ -25,12 +27,9 @@ int main() {
         const mpz_class original_p = source.pk.p;
 
         KeyPair moved(std::move(source));
-        ok &= check(moved.sk == original_sk,
-                    "move-constructed KeyPair carries the secret key");
-        ok &= check(source.sk == mpz_class(0),
-                    "moved-from KeyPair has its secret key cleared");
-        ok &= check(moved.pk.p == original_p,
-                    "move-constructed KeyPair carries the public key");
+        ok &= check(moved.sk == original_sk, "move-constructed KeyPair carries the secret key");
+        ok &= check(source.sk == mpz_class(0), "moved-from KeyPair has its secret key cleared");
+        ok &= check(moved.pk.p == original_p, "move-constructed KeyPair carries the public key");
     }
 
     // Move-assignment must clear both the overwritten destination's old
@@ -44,12 +43,10 @@ int main() {
         const mpz_class dest_sk_before = dest.sk;
 
         dest = std::move(source);
-        ok &= check(dest.sk == source_sk,
-                    "move-assigned KeyPair carries the source secret key");
-        ok &= check(dest.sk != dest_sk_before,
-                    "move-assignment replaced the destination secret key");
-        ok &= check(source.sk == mpz_class(0),
-                    "move-assignment clears the source secret key");
+        ok &= check(dest.sk == source_sk, "move-assigned KeyPair carries the source secret key");
+        ok &=
+            check(dest.sk != dest_sk_before, "move-assignment replaced the destination secret key");
+        ok &= check(source.sk == mpz_class(0), "move-assignment clears the source secret key");
     }
 
     // Self-move-assignment must be a no-op (secret survives).
@@ -58,14 +55,11 @@ int main() {
         KeyPair key = shuffler.generateKeyPair();
         const mpz_class sk_before = key.sk;
 
-        KeyPair& self = key;
+        KeyPair &self = key;
         self = std::move(key);
-        ok &= check(key.sk == sk_before,
-                    "self move-assignment leaves the secret key intact");
+        ok &= check(key.sk == sk_before, "self move-assignment leaves the secret key intact");
     }
 
-    std::cout << (ok ? "All KeyPair move tests passed"
-                     : "KeyPair move tests FAILED")
-              << std::endl;
+    std::cout << (ok ? "All KeyPair move tests passed" : "KeyPair move tests FAILED") << std::endl;
     return ok ? 0 : 1;
 }

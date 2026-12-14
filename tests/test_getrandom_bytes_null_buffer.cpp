@@ -7,16 +7,18 @@
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-template <typename F>
-bool throwsInvalidArgument(F&& f) {
+template<typename F>
+bool throwsInvalidArgument(F &&f)
+{
     try {
         f();
-    } catch (const std::invalid_argument&) {
+    } catch (const std::invalid_argument &) {
         return true;
     } catch (...) {
         return false;
@@ -26,7 +28,8 @@ bool throwsInvalidArgument(F&& f) {
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // A null buffer with a non-zero size can never be filled. The function
@@ -56,9 +59,9 @@ int main() {
     {
         std::vector<unsigned char> buffer(32, 0xAA);
         getRandomBytesFromDevice(buffer.data(), buffer.size());
-        ok &= check(std::any_of(buffer.begin(), buffer.end(),
-                                [](unsigned char b) { return b != 0xAA; }),
-                    "a valid buffer is filled with random bytes");
+        ok &= check(
+            std::any_of(buffer.begin(), buffer.end(), [](unsigned char b) { return b != 0xAA; }),
+            "a valid buffer is filled with random bytes");
     }
 
     // The vector overload keeps its contract: size 0 yields an empty

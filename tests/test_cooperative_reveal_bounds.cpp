@@ -5,14 +5,16 @@ using namespace CardShuffle;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // cooperativeReveal must not perform out-of-bounds access when the deck
@@ -23,8 +25,7 @@ int main() {
         // Intentionally do NOT call setupDeck().
         Card card;
         bool revealed = proto.cooperativeReveal(0, card);
-        ok &= check(!revealed,
-                    "cooperativeReveal rejects reveal when deck is not initialized");
+        ok &= check(!revealed, "cooperativeReveal rejects reveal when deck is not initialized");
     }
 
     // Out-of-range positions must also be rejected. Reveal requires a final
@@ -63,6 +64,7 @@ int main() {
     }
 
     std::cout << (ok ? "All cooperative reveal bounds tests passed"
-                     : "Cooperative reveal bounds tests FAILED") << std::endl;
+                     : "Cooperative reveal bounds tests FAILED")
+              << std::endl;
     return ok ? 0 : 1;
 }

@@ -7,16 +7,18 @@
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-template <typename F>
-bool throwsInvalidArgument(F&& f) {
+template<typename F>
+bool throwsInvalidArgument(F &&f)
+{
     try {
         f();
-    } catch (const std::invalid_argument&) {
+    } catch (const std::invalid_argument &) {
         return true;
     } catch (...) {
         return false;
@@ -26,7 +28,8 @@ bool throwsInvalidArgument(F&& f) {
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // A null buffer with a non-zero size has no bytes that could be
@@ -58,9 +61,9 @@ int main() {
     {
         std::vector<unsigned char> buffer(32, 0xAA);
         secureClearBytes(buffer.data(), buffer.size());
-        ok &= check(std::all_of(buffer.begin(), buffer.end(),
-                                [](unsigned char b) { return b == 0; }),
-                    "a valid buffer is wiped to zero");
+        ok &=
+            check(std::all_of(buffer.begin(), buffer.end(), [](unsigned char b) { return b == 0; }),
+                  "a valid buffer is wiped to zero");
     }
 
     // The size is respected: clearing a prefix leaves the rest alone,
@@ -68,9 +71,9 @@ int main() {
     {
         std::vector<unsigned char> buffer(8, 0xAA);
         secureClearBytes(buffer.data(), 0);
-        ok &= check(std::all_of(buffer.begin(), buffer.end(),
-                                [](unsigned char b) { return b == 0xAA; }),
-                    "clearing a valid buffer with size 0 changes nothing");
+        ok &= check(
+            std::all_of(buffer.begin(), buffer.end(), [](unsigned char b) { return b == 0xAA; }),
+            "clearing a valid buffer with size 0 changes nothing");
         secureClearBytes(buffer.data(), 4);
         ok &= check(std::all_of(buffer.begin(), buffer.begin() + 4,
                                 [](unsigned char b) { return b == 0; }) &&

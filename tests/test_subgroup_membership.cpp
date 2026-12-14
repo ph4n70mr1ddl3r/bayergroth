@@ -7,16 +7,18 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-template <typename F>
-bool throwsInvalidArgument(F&& f) {
+template<typename F>
+bool throwsInvalidArgument(F &&f)
+{
     try {
         f();
-    } catch (const std::invalid_argument&) {
+    } catch (const std::invalid_argument &) {
         return true;
     } catch (...) {
         return false;
@@ -26,10 +28,11 @@ bool throwsInvalidArgument(F&& f) {
 
 } // namespace
 
-int main() {
+int main()
+{
     BayerGrothShuffle shuffler(256);
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
 
     // p-1 == -1 (mod p) has multiplicative order 2: it lies in [1, p) but
     // NOT in the order-q subgroup the protocol operates in. Ciphertexts and
@@ -44,12 +47,11 @@ int main() {
 
     // Sanity: the honest ciphertext still decrypts (a = g^r is a subgroup
     // member, b carries the message and is only range-checked).
-    ok &= check(shuffler.decrypt(pk, key.sk, ct) == mpz_class(5),
-                "honest ciphertext decrypts");
+    ok &= check(shuffler.decrypt(pk, key.sk, ct) == mpz_class(5), "honest ciphertext decrypts");
 
-    ok &= check(throwsInvalidArgument([&] { (void)shuffler.decrypt(pk, key.sk, bad_a); }),
+    ok &= check(throwsInvalidArgument([&] { (void) shuffler.decrypt(pk, key.sk, bad_a); }),
                 "decrypt rejects a outside the order-q subgroup");
-    ok &= check(throwsInvalidArgument([&] { (void)shuffler.reEncrypt(pk, bad_a, mpz_class(3)); }),
+    ok &= check(throwsInvalidArgument([&] { (void) shuffler.reEncrypt(pk, bad_a, mpz_class(3)); }),
                 "reEncrypt rejects a outside the order-q subgroup");
 
     // shuffle() and verify() must reject the same component in the input.
@@ -61,7 +63,7 @@ int main() {
     bad_input[0].a = outside_subgroup;
     ok &= check(throwsInvalidArgument([&] {
                     ShuffleProof proof;
-                    (void)shuffler.shuffle(pk, bad_input, randomness, permutation, proof);
+                    (void) shuffler.shuffle(pk, bad_input, randomness, permutation, proof);
                 }),
                 "shuffle rejects input a outside the order-q subgroup");
 
@@ -100,8 +102,7 @@ int main() {
                     "verify rejects D entry not equal to A_ij * B_ij");
     }
 
-    std::cout << (ok ? "All subgroup-membership tests passed"
-                     : "Subgroup-membership tests FAILED")
+    std::cout << (ok ? "All subgroup-membership tests passed" : "Subgroup-membership tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }

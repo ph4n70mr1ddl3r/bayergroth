@@ -6,29 +6,32 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-template <typename F>
-bool throwsInvalidArgument(F&& f) {
+template<typename F>
+bool throwsInvalidArgument(F &&f)
+{
     try {
         const mpz_class sink = f();
-        (void)sink;
-    } catch (const std::invalid_argument&) {
+        (void) sink;
+    } catch (const std::invalid_argument &) {
         return true;
     } catch (...) {
     }
     return false;
 }
 
-template <typename F>
-bool throwsRuntimeError(F&& f) {
+template<typename F>
+bool throwsRuntimeError(F &&f)
+{
     try {
         const mpz_class sink = f();
-        (void)sink;
-    } catch (const std::runtime_error&) {
+        (void) sink;
+    } catch (const std::runtime_error &) {
         return true;
     } catch (...) {
     }
@@ -37,7 +40,8 @@ bool throwsRuntimeError(F&& f) {
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // modInv positive path: a * a^-1 == 1 (mod m), including a negative
@@ -70,12 +74,10 @@ int main() {
 
     // modDiv positive path: a / b == a * b^-1 (mod m), canonicalized.
     {
-        ok &= check(BayerGrothShuffle::modDiv(5, 3, 7) == 4,
-                    "modDiv(5, 3, 7) == 4 (5*5 mod 7)");
-        ok &= check(BayerGrothShuffle::modDiv(-5, 3, 7) == 3,
-                    "modDiv(-5, 3, 7) canonicalizes to 3");
-        ok &= check(BayerGrothShuffle::modDiv(8, 2, 7) == 4,
-                    "modDiv(8, 2, 7) == 4");
+        ok &= check(BayerGrothShuffle::modDiv(5, 3, 7) == 4, "modDiv(5, 3, 7) == 4 (5*5 mod 7)");
+        ok &=
+            check(BayerGrothShuffle::modDiv(-5, 3, 7) == 3, "modDiv(-5, 3, 7) canonicalizes to 3");
+        ok &= check(BayerGrothShuffle::modDiv(8, 2, 7) == 4, "modDiv(8, 2, 7) == 4");
     }
 
     // modDiv failures mirror modInv: zero divisor / bad modulus are invalid
@@ -89,8 +91,7 @@ int main() {
                     "modDiv(1, 2, 4) throws std::runtime_error (no inverse)");
     }
 
-    std::cout << (ok ? "All modInv/modDiv tests passed"
-                     : "modInv/modDiv tests FAILED")
+    std::cout << (ok ? "All modInv/modDiv tests passed" : "modInv/modDiv tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }

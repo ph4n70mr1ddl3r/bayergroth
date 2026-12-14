@@ -7,23 +7,26 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-mpz_class hex(const char* value) {
+mpz_class hex(const char *value)
+{
     return mpz_class(value, 16);
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     std::mt19937_64 rng(20261215);
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
 
     const std::vector<Ciphertext> noCiphertexts;
 
@@ -35,7 +38,7 @@ int main() {
         proof.A = {{hex("0102"), mpz_class(3)}};
         const std::vector<size_t> perm = {0, 1};
         ok &= check(shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, perm, proof) ==
-                    shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, perm, proof),
+                        shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, perm, proof),
                     "challenge is deterministic for identical proofs");
     }
 
@@ -51,7 +54,7 @@ int main() {
                     "setup: the two A matrices differ");
         const std::vector<size_t> perm = {0, 1};
         ok &= check(shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, perm, p1) !=
-                    shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, perm, p2),
+                        shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, perm, p2),
                     "re-splitting bytes across A entries changes the challenge");
     }
 
@@ -64,7 +67,7 @@ int main() {
         p2.A = {{mpz_class(5)}};
         const std::vector<size_t> perm = {0};
         ok &= check(shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, perm, p1) !=
-                    shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, perm, p2),
+                        shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, perm, p2),
                     "values differing only in sign hash differently");
     }
 
@@ -81,12 +84,11 @@ int main() {
         proof.A = {{mpz_class(1)}};
         const std::vector<size_t> perm = {0};
         ok &= check(shuffler.computeChallenge(pk, in1, noCiphertexts, perm, proof) !=
-                    shuffler.computeChallenge(pk, in2, noCiphertexts, perm, proof),
+                        shuffler.computeChallenge(pk, in2, noCiphertexts, perm, proof),
                     "ciphertext components are committed individually");
     }
 
-    std::cout << (ok ? "All challenge-binding tests passed"
-                     : "Challenge-binding tests FAILED")
+    std::cout << (ok ? "All challenge-binding tests passed" : "Challenge-binding tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }

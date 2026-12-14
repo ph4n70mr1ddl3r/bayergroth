@@ -6,14 +6,16 @@ using namespace CardShuffle;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // player1Shuffle before setupDeck must throw (no deck to shuffle).
@@ -23,7 +25,7 @@ int main() {
         bool threw = false;
         try {
             proto.player1Shuffle();
-        } catch (const std::runtime_error&) {
+        } catch (const std::runtime_error &) {
             threw = true;
         }
         ok &= check(threw, "player1Shuffle before setupDeck throws");
@@ -47,7 +49,7 @@ int main() {
         bool threw = false;
         try {
             proto.player1Shuffle();
-        } catch (const std::runtime_error&) {
+        } catch (const std::runtime_error &) {
             threw = true;
         }
         ok &= check(threw, "double player1Shuffle throws (out of order)");
@@ -60,12 +62,10 @@ int main() {
         proto.initializePlayers("Alice", "Bob");
         proto.setupDeck();
         proto.player1Shuffle();
-        ok &= check(proto.player2VerifyAndShuffle(),
-                    "in-order player2VerifyAndShuffle succeeds");
+        ok &= check(proto.player2VerifyAndShuffle(), "in-order player2VerifyAndShuffle succeeds");
         ok &= check(proto.player1Verify(), "player1Verify succeeds");
         ok &= check(proto.player1Verify(), "player1Verify is re-callable");
-        ok &= check(proto.revealAllCards(),
-                    "revealAllCards reports success for a complete deck");
+        ok &= check(proto.revealAllCards(), "revealAllCards reports success for a complete deck");
     }
 
     // Re-initializing the players replaces both key pairs; a deck encrypted
@@ -89,7 +89,7 @@ int main() {
         bool threw = false;
         try {
             proto.player1Shuffle();
-        } catch (const std::runtime_error&) {
+        } catch (const std::runtime_error &) {
             threw = true;
         }
         ok &= check(threw, "player1Shuffle after re-initialization throws (no deck)");

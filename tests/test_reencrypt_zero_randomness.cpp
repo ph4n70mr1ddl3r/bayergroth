@@ -5,14 +5,16 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     BayerGrothShuffle shuffler(256);
@@ -29,10 +31,8 @@ int main() {
     // Any nonzero r must change a (g^r != 1 for 0 < r < q in a prime-order
     // group) while preserving the plaintext.
     Ciphertext changed = shuffler.reEncrypt(key.pk, ct, mpz_class(7));
-    ok &= check(changed.a != ct.a,
-                "reEncrypt with r>0 changes the a component");
-    ok &= check(shuffler.decrypt(key.pk, key.sk, changed) ==
-                    shuffler.decrypt(key.pk, key.sk, ct),
+    ok &= check(changed.a != ct.a, "reEncrypt with r>0 changes the a component");
+    ok &= check(shuffler.decrypt(key.pk, key.sk, changed) == shuffler.decrypt(key.pk, key.sk, ct),
                 "reEncrypt preserves the plaintext");
 
     std::cout << (ok ? "All re-encryption determinism tests passed"

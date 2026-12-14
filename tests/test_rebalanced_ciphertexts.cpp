@@ -7,12 +7,14 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-mpz_class pickFactor(const PublicKey& pk, BayerGrothShuffle& shuffler) {
+mpz_class pickFactor(const PublicKey &pk, BayerGrothShuffle &shuffler)
+{
     mpz_class k = shuffler.generateRandomNumber(pk.q);
     while (k == 1 || k == 0) {
         k = shuffler.generateRandomNumber(pk.q);
@@ -22,12 +24,13 @@ mpz_class pickFactor(const PublicKey& pk, BayerGrothShuffle& shuffler) {
 
 } // namespace
 
-int main() {
+int main()
+{
     std::mt19937_64 rng(20261130);
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
     const size_t n = 3;
 
     std::vector<Ciphertext> input;
@@ -36,7 +39,7 @@ int main() {
     }
 
     std::vector<mpz_class> randomness(n);
-    for (auto& r : randomness) {
+    for (auto &r : randomness) {
         r = shuffler.generateRandomNumber(pk.q);
     }
     const std::vector<size_t> permutation = {2, 0, 1};
@@ -112,8 +115,7 @@ int main() {
     const mpz_class sumZ2 = mpz_class(static_cast<int>(n));
     const mpz_class sumZ2MinusZ9 = sumZ2 - mpz_class(1);
     const mpz_class exponent = BayerGrothShuffle::modMul(
-        BayerGrothShuffle::modSub(challenge, mpz_class(1), pk.q),
-        sumZ2MinusZ9, pk.q);
+        BayerGrothShuffle::modSub(challenge, mpz_class(1), pk.q), sumZ2MinusZ9, pk.q);
     proof.z1[0] = BayerGrothShuffle::modSub(exponent, sumZ2MinusZ9, pk.q);
     if (proof.z1[0] == 0) {
         proof.z1[0] = pk.q - 1;

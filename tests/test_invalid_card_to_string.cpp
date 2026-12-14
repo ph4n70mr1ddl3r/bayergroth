@@ -6,14 +6,16 @@ using namespace CardShuffle;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // Every valid card must stringify without touching memory outside the
@@ -25,7 +27,7 @@ int main() {
             if (!card.isValid() || card.toInt() != v) {
                 all_valid = false;
             }
-            (void)card.toString();
+            (void) card.toString();
         }
         ok &= check(all_valid, "every card in [0, DECK_SIZE) round-trips through fromInt/toInt");
     }
@@ -40,15 +42,14 @@ int main() {
         bad_high.rank = 13;
         bad_high.suit = HEARTS;
         ok &= check(!bad_high.isValid(), "setup: rank 13 card is invalid");
-        ok &= check(bad_high.toString() == "Unknown",
-                    "toString of rank 13 returns the placeholder");
+        ok &=
+            check(bad_high.toString() == "Unknown", "toString of rank 13 returns the placeholder");
 
         Card bad_low;
         bad_low.rank = -1;
         bad_low.suit = HEARTS;
         ok &= check(!bad_low.isValid(), "setup: rank -1 card is invalid");
-        ok &= check(bad_low.toString() == "Unknown",
-                    "toString of rank -1 returns the placeholder");
+        ok &= check(bad_low.toString() == "Unknown", "toString of rank -1 returns the placeholder");
     }
 
     // fromInt must reject values outside [0, DECK_SIZE) instead of
@@ -56,16 +57,16 @@ int main() {
     {
         bool threw_high = false;
         try {
-            (void)Card::fromInt(DECK_SIZE);
-        } catch (const std::invalid_argument&) {
+            (void) Card::fromInt(DECK_SIZE);
+        } catch (const std::invalid_argument &) {
             threw_high = true;
         }
         ok &= check(threw_high, "fromInt(DECK_SIZE) throws std::invalid_argument");
 
         bool threw_low = false;
         try {
-            (void)Card::fromInt(-1);
-        } catch (const std::invalid_argument&) {
+            (void) Card::fromInt(-1);
+        } catch (const std::invalid_argument &) {
             threw_low = true;
         }
         ok &= check(threw_low, "fromInt(-1) throws std::invalid_argument");

@@ -5,14 +5,16 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     const mpz_class mod(7);
     bool ok = true;
 
@@ -40,8 +42,7 @@ int main() {
     // A negative residue is not equal to its canonical form, so an
     // un-normalized modMul result silently breaks equality checks.
     ok &= check(BayerGrothShuffle::constantTimeEquals(
-                    BayerGrothShuffle::modMul(mpz_class(-5), mpz_class(1), mod),
-                    mpz_class(2)),
+                    BayerGrothShuffle::modMul(mpz_class(-5), mpz_class(1), mod), mpz_class(2)),
                 "modMul result compares equal to its canonical residue");
 
     // modExp must agree: GMP's mpz_powm already canonicalizes a negative

@@ -6,14 +6,16 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     BayerGrothShuffle bg12(256);
 
     const KeyPair key = bg12.generateKeyPair();
@@ -24,7 +26,7 @@ int main() {
     }
 
     std::vector<mpz_class> randomness(input.size());
-    for (auto& r : randomness) {
+    for (auto &r : randomness) {
         r = bg12.generateRandomNumber(key.pk.q);
     }
     const std::vector<size_t> permutation = {2, 0, 1};

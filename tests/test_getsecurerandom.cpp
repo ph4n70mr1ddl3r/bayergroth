@@ -5,17 +5,19 @@
 using namespace BayerGroth;
 
 namespace {
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 } // namespace
 
-int main() {
+int main()
+{
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
 
     std::cout << "Testing getSecureRandom with various limits..." << std::endl;
 
@@ -80,10 +82,9 @@ int main() {
         // Check that all three values were generated (non-zero probability)
         ok = counts[0] > 0 && counts[1] > 0 && counts[2] > 0;
         if (!ok) {
-            std::cout << "  FAIL: getSecureRandom(3) only generated "
-                      << (counts[0] > 0 ? "0" : "")
-                      << (counts[1] > 0 ? ", 1" : "")
-                      << (counts[2] > 0 ? ", 2" : "") << " values" << std::endl;
+            std::cout << "  FAIL: getSecureRandom(3) only generated " << (counts[0] > 0 ? "0" : "")
+                      << (counts[1] > 0 ? ", 1" : "") << (counts[2] > 0 ? ", 2" : "") << " values"
+                      << std::endl;
         }
         ok &= check(ok, "getSecureRandom(3) generates all values in [0, 3)");
         all_ok &= ok;
@@ -117,7 +118,8 @@ int main() {
             mpz_class val = shuffler.getSecureRandom(mpz_class(7));
             counts[val.get_si()]++;
         }
-        ok = counts[0] > 0 && counts[1] > 0 && counts[2] > 0 && counts[3] > 0 && counts[4] > 0 && counts[5] > 0 && counts[6] > 0;
+        ok = counts[0] > 0 && counts[1] > 0 && counts[2] > 0 && counts[3] > 0 && counts[4] > 0 &&
+             counts[5] > 0 && counts[6] > 0;
         if (!ok) {
             std::cout << "  FAIL: getSecureRandom(7) only generated ";
             for (int j = 0; j < 7; ++j) {
@@ -129,6 +131,8 @@ int main() {
         all_ok &= ok;
     }
 
-    std::cout << (all_ok ? "\nAll getSecureRandom tests passed." : "\nSome getSecureRandom tests FAILED.") << std::endl;
+    std::cout << (all_ok ? "\nAll getSecureRandom tests passed."
+                         : "\nSome getSecureRandom tests FAILED.")
+              << std::endl;
     return all_ok ? 0 : 1;
 }

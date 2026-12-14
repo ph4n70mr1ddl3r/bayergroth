@@ -1,25 +1,29 @@
 #include "crypto_utils.h"
-#include <iostream>
 #include <array>
 #include <cstring>
+#include <iostream>
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-bool allZero(const unsigned char* p, std::size_t n) {
+bool allZero(const unsigned char *p, std::size_t n)
+{
     for (std::size_t i = 0; i < n; ++i) {
-        if (p[i] != 0) return false;
+        if (p[i] != 0)
+            return false;
     }
     return true;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // Single trivially-copyable value through the variadic secureClear().
@@ -35,15 +39,14 @@ int main() {
         long b = 67890;
         unsigned char c = 0xAB;
         secureClear(a, b, c);
-        ok &= check(a == 0 && b == 0 && c == 0,
-                    "secureClear(a, b, c) zeroes every argument");
+        ok &= check(a == 0 && b == 0 && c == 0, "secureClear(a, b, c) zeroes every argument");
     }
 
     // Array of trivially copyable elements: element-wise via the template
     // (each element cleared through secureClearOne).
     {
         std::array<int, 4> arr{{7, 8, 9, 10}};
-        for (auto& x : arr) {
+        for (auto &x : arr) {
             secureClear(x);
         }
         bool zeroed = true;

@@ -7,7 +7,8 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
@@ -15,32 +16,45 @@ bool check(bool condition, const char* message) {
 // Ground truth for the documented definition ("sums of the byte lengths of
 // the components' magnitudes"): the number of bytes mpz_export writes for
 // the magnitude, which is 0 for zero.
-size_t exportedSize(const mpz_class& v) {
+size_t exportedSize(const mpz_class &v)
+{
     unsigned char buffer[64];
     size_t count = 0;
     mpz_export(buffer, &count, 1, 1, 0, 0, v.get_mpz_t());
     return count;
 }
 
-size_t expectedProofSize(const ShuffleProof& proof) {
+size_t expectedProofSize(const ShuffleProof &proof)
+{
     size_t size = 0;
-    for (const auto& row : proof.A) {
-        for (const auto& val : row) size += exportedSize(val);
+    for (const auto &row : proof.A) {
+        for (const auto &val : row)
+            size += exportedSize(val);
     }
-    for (const auto& row : proof.B) {
-        for (const auto& val : row) size += exportedSize(val);
+    for (const auto &row : proof.B) {
+        for (const auto &val : row)
+            size += exportedSize(val);
     }
-    for (const auto& row : proof.D) {
-        for (const auto& val : row) size += exportedSize(val);
+    for (const auto &row : proof.D) {
+        for (const auto &val : row)
+            size += exportedSize(val);
     }
-    for (const auto& val : proof.z1) size += exportedSize(val);
-    for (const auto& val : proof.z2) size += exportedSize(val);
-    for (const auto& val : proof.z3) size += exportedSize(val);
-    for (const auto& val : proof.z4) size += exportedSize(val);
-    for (const auto& val : proof.z5) size += exportedSize(val);
-    for (const auto& val : proof.z6) size += exportedSize(val);
-    for (const auto& val : proof.z7) size += exportedSize(val);
-    for (const auto& val : proof.z8) size += exportedSize(val);
+    for (const auto &val : proof.z1)
+        size += exportedSize(val);
+    for (const auto &val : proof.z2)
+        size += exportedSize(val);
+    for (const auto &val : proof.z3)
+        size += exportedSize(val);
+    for (const auto &val : proof.z4)
+        size += exportedSize(val);
+    for (const auto &val : proof.z5)
+        size += exportedSize(val);
+    for (const auto &val : proof.z6)
+        size += exportedSize(val);
+    for (const auto &val : proof.z7)
+        size += exportedSize(val);
+    for (const auto &val : proof.z8)
+        size += exportedSize(val);
     size += exportedSize(proof.z9);
     size += exportedSize(proof.z10);
     size += exportedSize(proof.t);
@@ -51,7 +65,8 @@ size_t expectedProofSize(const ShuffleProof& proof) {
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // serializedMpzSize() used (mpz_sizeinbase(v, 2) + 7) / 8 unguarded, but
@@ -63,21 +78,17 @@ int main() {
     // byte per zero.
     {
         const Ciphertext zero{mpz_class(0), mpz_class(0)};
-        ok &= check(estimateCiphertextSize(zero) == 0,
-                    "zero ciphertext estimates to 0 bytes");
+        ok &= check(estimateCiphertextSize(zero) == 0, "zero ciphertext estimates to 0 bytes");
     }
     {
         const Ciphertext mixed{mpz_class(0), mpz_class(1)};
-        ok &= check(estimateCiphertextSize(mixed) == 1,
-                    "ciphertext (0, 1) estimates to 1 byte");
+        ok &= check(estimateCiphertextSize(mixed) == 1, "ciphertext (0, 1) estimates to 1 byte");
         const Ciphertext mixed2{mpz_class(1), mpz_class(0)};
-        ok &= check(estimateCiphertextSize(mixed2) == 1,
-                    "ciphertext (1, 0) estimates to 1 byte");
+        ok &= check(estimateCiphertextSize(mixed2) == 1, "ciphertext (1, 0) estimates to 1 byte");
     }
     {
         const ShuffleProof empty;
-        ok &= check(estimateProofSize(empty) == 0,
-                    "default (empty) proof estimates to 0 bytes");
+        ok &= check(estimateProofSize(empty) == 0, "default (empty) proof estimates to 0 bytes");
     }
 
     // Non-zero magnitudes are unaffected: sizes are the byte lengths of the
@@ -127,8 +138,7 @@ int main() {
                     "honest ciphertext estimate matches exported byte counts");
     }
 
-    std::cout << (ok ? "All estimate-size zero tests passed"
-                     : "Estimate-size zero tests FAILED")
+    std::cout << (ok ? "All estimate-size zero tests passed" : "Estimate-size zero tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }

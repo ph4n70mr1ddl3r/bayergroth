@@ -9,7 +9,8 @@
 // CardShuffle::TwoPlayerCardShuffle (src/card_shuffle_protocol.{h,cpp}); this
 // file only drives it and reports timings.
 
-int main() {
+int main()
+{
     std::cout << "========================================" << std::endl;
     std::cout << "  Two-Player Card Shuffle Protocol" << std::endl;
     std::cout << "  Based on Bayer-Groth 2012 Shuffle" << std::endl;
@@ -81,13 +82,18 @@ int main() {
 
         std::cout << "\n=== Performance Metrics ===" << std::endl;
         std::cout << "Timing (microseconds):" << std::endl;
-        std::cout << "  Card encryption (52 cards):      " << us(encryptStart, encryptEnd) << std::endl;
-        std::cout << "  Alice's shuffle (incl. proof):   " << us(shuffle1Start, shuffle1End) << std::endl;
-        std::cout << "  Bob verify + shuffle:            " << us(shuffle2Start, shuffle2End) << std::endl;
-        std::cout << "  Cooperative reveal (52 cards):   " << us(revealStart, revealEnd) << std::endl;
-        std::cout << "  Total time:                      "
-                  << std::chrono::duration_cast<std::chrono::milliseconds>(totalEnd - totalStart).count()
-                  << " ms" << std::endl;
+        std::cout << "  Card encryption (52 cards):      " << us(encryptStart, encryptEnd)
+                  << std::endl;
+        std::cout << "  Alice's shuffle (incl. proof):   " << us(shuffle1Start, shuffle1End)
+                  << std::endl;
+        std::cout << "  Bob verify + shuffle:            " << us(shuffle2Start, shuffle2End)
+                  << std::endl;
+        std::cout << "  Cooperative reveal (52 cards):   " << us(revealStart, revealEnd)
+                  << std::endl;
+        std::cout
+            << "  Total time:                      "
+            << std::chrono::duration_cast<std::chrono::milliseconds>(totalEnd - totalStart).count()
+            << " ms" << std::endl;
 
         std::cout << "\n=== Protocol Summary ===" << std::endl;
         std::cout << "1. Alice and Bob generated independent key pairs" << std::endl;
@@ -96,7 +102,7 @@ int main() {
         std::cout << "4. Alice verified Bob's shuffle" << std::endl;
         std::cout << "5. Neither knows the card order alone" << std::endl;
         std::cout << "6. Cards were cooperatively revealed using threshold decryption" << std::endl;
-    } catch (const std::exception& e) {
+    } catch (const std::exception &e) {
         std::cerr << "Error: " << e.what() << std::endl;
         return EXIT_FAILURE;
     }

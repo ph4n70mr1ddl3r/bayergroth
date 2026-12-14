@@ -5,13 +5,15 @@
 using namespace BayerGroth;
 
 namespace {
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
-}
+} // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // Basic sanity.
@@ -19,8 +21,8 @@ int main() {
         unsigned char a[] = {1, 2, 3};
         unsigned char b[] = {1, 2, 3};
         unsigned char c[] = {1, 2, 4};
-        ok &= check(BayerGrothShuffle::constantTimeEquals(a, 3, b, 3),
-                    "equal buffers compare equal");
+        ok &=
+            check(BayerGrothShuffle::constantTimeEquals(a, 3, b, 3), "equal buffers compare equal");
         ok &= check(!BayerGrothShuffle::constantTimeEquals(a, 3, c, 3),
                     "different buffers compare different");
     }
@@ -51,6 +53,7 @@ int main() {
     }
 
     std::cout << (ok ? "All constant-time byte-equality tests passed"
-                     : "constant-time byte-equality tests FAILED") << std::endl;
+                     : "constant-time byte-equality tests FAILED")
+              << std::endl;
     return ok ? 0 : 1;
 }

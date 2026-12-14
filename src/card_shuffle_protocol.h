@@ -2,9 +2,9 @@
 #define CARD_SHUFFLE_PROTOCOL_H
 
 #include "bayer_groth_shuffle.h"
-#include <vector>
-#include <string>
 #include <random>
+#include <string>
+#include <vector>
 
 namespace CardShuffle {
 
@@ -56,27 +56,29 @@ struct DeckState {
 };
 
 class TwoPlayerCardShuffle {
-public:
+  public:
     explicit TwoPlayerCardShuffle(int securityParam = 256);
     ~TwoPlayerCardShuffle() noexcept;
 
-    void initializePlayers(const std::string& player1Name, const std::string& player2Name);
+    void initializePlayers(const std::string &player1Name, const std::string &player2Name);
     void setupDeck();
     void player1Shuffle();
     [[nodiscard]] bool player2VerifyAndShuffle();
     [[nodiscard]] bool player1Verify();
-    [[nodiscard]] bool cooperativeReveal(int position, Card& card);
+    [[nodiscard]] bool cooperativeReveal(int position, Card &card);
     // Reveals every position; returns false if any card failed to reveal.
     [[nodiscard]] bool revealAllCards();
 
-private:
+  private:
     BayerGroth::BayerGrothShuffle shuffler;
     Player player1;
     Player player2;
     DeckState deckState;
 
-    [[nodiscard]] BayerGroth::Ciphertext encryptCard(const BayerGroth::PublicKey& pk, const Card& card);
-    [[nodiscard]] bool verifyKeyCompatibility(const BayerGroth::KeyPair& keyPair1, const BayerGroth::KeyPair& keyPair2);
+    [[nodiscard]] BayerGroth::Ciphertext encryptCard(const BayerGroth::PublicKey &pk,
+                                                     const Card &card);
+    [[nodiscard]] bool verifyKeyCompatibility(const BayerGroth::KeyPair &keyPair1,
+                                              const BayerGroth::KeyPair &keyPair2);
 };
 
 } // namespace CardShuffle

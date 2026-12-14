@@ -7,12 +7,14 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-mpz_class randExp(BayerGrothShuffle& shuffler, const mpz_class& q) {
+mpz_class randExp(BayerGrothShuffle &shuffler, const mpz_class &q)
+{
     mpz_class v = shuffler.generateRandomNumber(q);
     while (v == 0) {
         v = shuffler.generateRandomNumber(q);
@@ -24,18 +26,16 @@ mpz_class randExp(BayerGrothShuffle& shuffler, const mpz_class& q) {
 // known witnesses (inputRand/outputRand). A is bound to exponent matrix SA
 // (A_ij = g^SA_ij) and B to SB (B_ij = h^SB_ij); the honest prover uses
 // SA == SB, a cheating prover may decouple them.
-ShuffleProof buildProof(BayerGrothShuffle& shuffler,
-                        const PublicKey& pk,
-                        const std::vector<Ciphertext>& input,
-                        const std::vector<Ciphertext>& output,
-                        const std::vector<size_t>& perm,
-                        const std::vector<mpz_class>& inputRand,
-                        const std::vector<mpz_class>& outputRand,
-                        const std::vector<std::vector<mpz_class>>& SA,
-                        const std::vector<std::vector<mpz_class>>& SB) {
+ShuffleProof buildProof(BayerGrothShuffle &shuffler, const PublicKey &pk,
+                        const std::vector<Ciphertext> &input, const std::vector<Ciphertext> &output,
+                        const std::vector<size_t> &perm, const std::vector<mpz_class> &inputRand,
+                        const std::vector<mpz_class> &outputRand,
+                        const std::vector<std::vector<mpz_class>> &SA,
+                        const std::vector<std::vector<mpz_class>> &SB)
+{
     const size_t n = input.size();
-    const mpz_class& p = pk.p;
-    const mpz_class& q = pk.q;
+    const mpz_class &p = pk.p;
+    const mpz_class &q = pk.q;
 
     ShuffleProof proof;
     proof.A.assign(n, std::vector<mpz_class>(n));
@@ -80,11 +80,9 @@ ShuffleProof buildProof(BayerGrothShuffle& shuffler,
     proof.z8.resize(n);
     for (size_t i = 0; i < n; ++i) {
         proof.z1[i] = BayerGrothShuffle::modAdd(
-            outputRand[i],
-            BayerGrothShuffle::modMul(challenge, inputRand[perm[i]], q), q);
+            outputRand[i], BayerGrothShuffle::modMul(challenge, inputRand[perm[i]], q), q);
         proof.z2[i] = BayerGrothShuffle::modAdd(
-            inputRand[i],
-            BayerGrothShuffle::modMul(challenge, rowSumA[i], q), q);
+            inputRand[i], BayerGrothShuffle::modMul(challenge, rowSumA[i], q), q);
         proof.z3[i] = SA[i][perm[i]];
         proof.z4[i] = SA[invPerm[i]][i];
         proof.z5[i] = BayerGrothShuffle::modMul(challenge, rowSumA[i], q);
@@ -111,12 +109,13 @@ ShuffleProof buildProof(BayerGrothShuffle& shuffler,
 
 } // namespace
 
-int main() {
+int main()
+{
     std::mt19937_64 rng(20261208);
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
     const size_t n = 3;
 
     std::vector<Ciphertext> input;
@@ -153,8 +152,8 @@ int main() {
 
     // Honest-style proof: A and B commit to the same exponent matrix.
     {
-        const ShuffleProof honest = buildProof(
-            shuffler, pk, input, output, perm, inputRand, outputRand, SA, SA);
+        const ShuffleProof honest =
+            buildProof(shuffler, pk, input, output, perm, inputRand, outputRand, SA, SA);
         ok &= check(shuffler.verify(pk, input, output, perm, honest),
                     "proof with A/B bound to the same exponent matrix is accepted");
     }
@@ -167,8 +166,8 @@ int main() {
         std::vector<std::vector<mpz_class>> SB = SA;
         SB[0][0] = BayerGrothShuffle::modAdd(SB[0][0], mpz_class(12345), pk.q);
 
-        const ShuffleProof forged = buildProof(
-            shuffler, pk, input, output, perm, inputRand, outputRand, SA, SB);
+        const ShuffleProof forged =
+            buildProof(shuffler, pk, input, output, perm, inputRand, outputRand, SA, SB);
 
         ok &= check(forged.z5[0] != forged.z8[0],
                     "setup: forged proof decouples z8 (B row) from z5 (A row)");

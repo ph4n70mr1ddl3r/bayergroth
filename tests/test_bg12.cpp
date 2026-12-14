@@ -1,22 +1,24 @@
 #include "bayer_groth_shuffle.h"
-#include <iostream>
-#include <vector>
-#include <random>
 #include <chrono>
 #include <gmpxx.h>
+#include <iostream>
+#include <random>
+#include <vector>
 
 using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool all_ok = true;
     std::cout << "========================================" << std::endl;
     std::cout << "  Bayer-Groth 2012 Shuffle Protocol" << std::endl;
@@ -32,12 +34,14 @@ int main() {
     KeyPair key = bg12.generateKeyPair();
     std::cout << "    |p| = " << mpz_sizeinbase(key.pk.p.get_mpz_t(), 2) << " bits" << std::endl;
     std::cout << "    |q| = " << mpz_sizeinbase(key.pk.q.get_mpz_t(), 2) << " bits" << std::endl;
-    std::cout << "    g^q = " << bg12.modExp(key.pk.g, key.pk.q, key.pk.p) << " (should be 1)" << std::endl;
+    std::cout << "    g^q = " << bg12.modExp(key.pk.g, key.pk.q, key.pk.p) << " (should be 1)"
+              << std::endl;
 
     std::cout << "\n[2] Encrypt multiple messages" << std::endl;
     std::vector<Ciphertext> input;
-    std::vector<mpz_class> messages = {mpz_class(1), mpz_class(2), mpz_class(3), mpz_class(42), mpz_class(100)};
-    for (const auto& msg : messages) {
+    std::vector<mpz_class> messages = {mpz_class(1), mpz_class(2), mpz_class(3), mpz_class(42),
+                                       mpz_class(100)};
+    for (const auto &msg : messages) {
         Ciphertext ct = bg12.encrypt(key.pk, msg);
         input.push_back(ct);
     }
@@ -67,7 +71,8 @@ int main() {
     auto shuffleStart = std::chrono::high_resolution_clock::now();
     std::vector<Ciphertext> output = bg12.shuffle(key.pk, input, randomness, perm, proof);
     auto shuffleEnd = std::chrono::high_resolution_clock::now();
-    auto shuffleTime = std::chrono::duration_cast<std::chrono::microseconds>(shuffleEnd - shuffleStart);
+    auto shuffleTime =
+        std::chrono::duration_cast<std::chrono::microseconds>(shuffleEnd - shuffleStart);
 
     size_t proofSize = estimateProofSize(proof);
     std::cout << "    Shuffle completed" << std::endl;
@@ -78,7 +83,8 @@ int main() {
     auto verifyStart = std::chrono::high_resolution_clock::now();
     bool valid = bg12.verify(key.pk, input, output, perm, proof);
     auto verifyEnd = std::chrono::high_resolution_clock::now();
-    auto verifyTime = std::chrono::duration_cast<std::chrono::microseconds>(verifyEnd - verifyStart);
+    auto verifyTime =
+        std::chrono::duration_cast<std::chrono::microseconds>(verifyEnd - verifyStart);
 
     std::cout << "    Result: " << (valid ? "VALID" : "INVALID") << std::endl;
     std::cout << "    Time: " << verifyTime.count() << " us" << std::endl;
@@ -109,8 +115,10 @@ int main() {
         std::vector<size_t> single_perm = {0};
         std::vector<mpz_class> single_rand = {bg12_single.generateRandomNumber(key_single.pk.q)};
         ShuffleProof single_proof;
-        std::vector<Ciphertext> single_output = bg12_single.shuffle(key_single.pk, single_input, single_rand, single_perm, single_proof);
-        bool single_valid = bg12_single.verify(key_single.pk, single_input, single_output, single_perm, single_proof);
+        std::vector<Ciphertext> single_output = bg12_single.shuffle(
+            key_single.pk, single_input, single_rand, single_perm, single_proof);
+        bool single_valid = bg12_single.verify(key_single.pk, single_input, single_output,
+                                               single_perm, single_proof);
         all_ok &= check(single_valid, "single element shuffle verifies");
     }
 
@@ -138,7 +146,8 @@ int main() {
         mpz_class c(67890);
         bool same = BayerGrothShuffle::constantTimeEquals(a, b);
         bool diff = BayerGrothShuffle::constantTimeEquals(a, c);
-        all_ok &= check(same && !diff, "constantTimeEquals distinguishes equal and different values");
+        all_ok &=
+            check(same && !diff, "constantTimeEquals distinguishes equal and different values");
     }
 
     auto end = std::chrono::high_resolution_clock::now();

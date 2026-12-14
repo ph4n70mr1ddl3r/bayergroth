@@ -8,16 +8,18 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-template <typename F>
-bool throwsInvalidArgument(F&& f) {
+template<typename F>
+bool throwsInvalidArgument(F &&f)
+{
     try {
         f();
-    } catch (const std::invalid_argument&) {
+    } catch (const std::invalid_argument &) {
         return true;
     } catch (...) {
         return false;
@@ -27,10 +29,11 @@ bool throwsInvalidArgument(F&& f) {
 
 } // namespace
 
-int main() {
+int main()
+{
     BayerGrothShuffle shuffler(256);
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
 
     bool ok = true;
 
@@ -51,7 +54,7 @@ int main() {
         }
         ok &= check(throwsInvalidArgument([&] {
                         ShuffleProof proof;
-                        (void)shuffler.shuffle(pk, input, randomness, permutation, proof);
+                        (void) shuffler.shuffle(pk, input, randomness, permutation, proof);
                     }),
                     "shuffle of 1001 elements (over the 1000 cap) is rejected");
     }
@@ -84,8 +87,8 @@ int main() {
         bool rejectedForOtherReason = false;
         try {
             ShuffleProof proof;
-            (void)shuffler.shuffle(pk, input, randomness, permutation, proof);
-        } catch (const std::invalid_argument& e) {
+            (void) shuffler.shuffle(pk, input, randomness, permutation, proof);
+        } catch (const std::invalid_argument &e) {
             if (std::string(e.what()).find("exceeds maximum") != std::string::npos) {
                 rejectedForSize = true;
             } else {
@@ -98,8 +101,7 @@ int main() {
                     "shuffle of exactly 1000 elements passes the size check");
     }
 
-    std::cout << (ok ? "All max-shuffle-size tests passed"
-                     : "Max-shuffle-size tests FAILED")
+    std::cout << (ok ? "All max-shuffle-size tests passed" : "Max-shuffle-size tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }

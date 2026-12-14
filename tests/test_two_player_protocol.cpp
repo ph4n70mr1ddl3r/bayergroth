@@ -1,29 +1,31 @@
 #include "card_shuffle_protocol.h"
+#include <exception>
 #include <iostream>
 #include <set>
-#include <exception>
 
 using namespace CardShuffle;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     TwoPlayerCardShuffle game(256);
     try {
         game.initializePlayers("Alice", "Bob");
         ok &= check(true, "both players initialize with compatible keys");
-    } catch (const std::exception& e) {
-        std::cout << "  FAIL: both players initialize with compatible keys ("
-                  << e.what() << ")" << std::endl;
+    } catch (const std::exception &e) {
+        std::cout << "  FAIL: both players initialize with compatible keys (" << e.what() << ")"
+                  << std::endl;
         return 1;
     }
 
@@ -31,8 +33,7 @@ int main() {
     game.player1Shuffle();
     ok &= check(game.player2VerifyAndShuffle(),
                 "player 2 verifies player 1's shuffle and shuffles again");
-    ok &= check(game.player1Verify(),
-                "player 1 verifies player 2's final shuffle");
+    ok &= check(game.player1Verify(), "player 1 verifies player 2's final shuffle");
 
     std::set<int> revealed;
     bool all_revealed = true;
@@ -52,8 +53,7 @@ int main() {
     ok &= check(revealed.size() == static_cast<size_t>(DECK_SIZE),
                 "the revealed cards form a permutation of the deck");
 
-    std::cout << (ok ? "All two-player protocol tests passed"
-                     : "Two-player protocol tests FAILED")
+    std::cout << (ok ? "All two-player protocol tests passed" : "Two-player protocol tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }

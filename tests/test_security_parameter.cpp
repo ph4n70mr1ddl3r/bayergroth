@@ -7,16 +7,18 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
-template <typename F>
-bool throwsInvalidArgument(F&& f) {
+template<typename F>
+bool throwsInvalidArgument(F &&f)
+{
     try {
         f();
-    } catch (const std::invalid_argument&) {
+    } catch (const std::invalid_argument &) {
         return true;
     } catch (...) {
         return false;
@@ -26,25 +28,38 @@ bool throwsInvalidArgument(F&& f) {
 
 } // namespace
 
-int main() {
+int main()
+{
     bool ok = true;
 
     // Constructor bounds: [256, 4096] accepted, anything outside rejected.
-    ok &= check(throwsInvalidArgument([] { BayerGrothShuffle bad(255); (void)bad; }),
+    ok &= check(throwsInvalidArgument([] {
+                    BayerGrothShuffle bad(255);
+                    (void) bad;
+                }),
                 "security parameter 255 is rejected");
-    ok &= check(throwsInvalidArgument([] { BayerGrothShuffle bad(4097); (void)bad; }),
+    ok &= check(throwsInvalidArgument([] {
+                    BayerGrothShuffle bad(4097);
+                    (void) bad;
+                }),
                 "security parameter 4097 is rejected");
-    ok &= check(throwsInvalidArgument([] { BayerGrothShuffle bad(0); (void)bad; }),
+    ok &= check(throwsInvalidArgument([] {
+                    BayerGrothShuffle bad(0);
+                    (void) bad;
+                }),
                 "security parameter 0 is rejected");
-    ok &= check(throwsInvalidArgument([] { BayerGrothShuffle bad(-256); (void)bad; }),
+    ok &= check(throwsInvalidArgument([] {
+                    BayerGrothShuffle bad(-256);
+                    (void) bad;
+                }),
                 "negative security parameter is rejected");
 
     bool constructed = true;
     try {
         BayerGrothShuffle lo(256);
         BayerGrothShuffle hi(4096); // construction only; no 4096-bit keygen here
-        (void)lo;
-        (void)hi;
+        (void) lo;
+        (void) hi;
     } catch (...) {
         constructed = false;
     }
@@ -56,7 +71,7 @@ int main() {
     {
         BayerGrothShuffle shuffler(512);
         const KeyPair key = shuffler.generateKeyPair();
-        const PublicKey& pk = key.pk;
+        const PublicKey &pk = key.pk;
 
         ok &= check(mpz_sizeinbase(pk.p.get_mpz_t(), 2) == 512,
                     "512-bit keygen: p has exactly 512 bits");
@@ -69,7 +84,7 @@ int main() {
         }
         const std::vector<size_t> permutation = {2, 0, 1};
         std::vector<mpz_class> randomness(3);
-        for (auto& r : randomness) {
+        for (auto &r : randomness) {
             r = shuffler.generateRandomNumber(pk.q);
         }
 
@@ -85,8 +100,7 @@ int main() {
                     "512-bit shuffled ciphertexts decrypt to the permuted messages");
     }
 
-    std::cout << (ok ? "All security-parameter tests passed"
-                     : "Security-parameter tests FAILED")
+    std::cout << (ok ? "All security-parameter tests passed" : "Security-parameter tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }

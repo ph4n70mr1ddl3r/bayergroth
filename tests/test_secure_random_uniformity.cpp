@@ -6,18 +6,20 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
 
     std::cout << "Testing getSecureRandom uniformity via rejection sampling..." << std::endl;
 
@@ -41,7 +43,8 @@ int main() {
         ok &= check(counts[1] > 0, "value 1 generated");
         ok &= check(counts[2] > 0, "value 2 generated");
         if (!ok) {
-            std::cout << "  counts: 0=" << counts[0] << ", 1=" << counts[1] << ", 2=" << counts[2] << std::endl;
+            std::cout << "  counts: 0=" << counts[0] << ", 1=" << counts[1] << ", 2=" << counts[2]
+                      << std::endl;
         }
         // Check rough uniformity: each value should have roughly 1000 counts out of 3000
         // Allow some margin for small-sample bias (3000/3 = 1000 per value)
@@ -49,9 +52,10 @@ int main() {
         ok &= check(counts[1] >= 800 && counts[1] <= 1200, "value 1 count in reasonable range");
         ok &= check(counts[2] >= 800 && counts[2] <= 1200, "value 2 count in reasonable range");
         ok &= check(shuffler.getSecureRandom(mpz_class(3)) >= mpz_class(0) &&
-                    shuffler.getSecureRandom(mpz_class(3)) < mpz_class(3),
+                        shuffler.getSecureRandom(mpz_class(3)) < mpz_class(3),
                     "getSecureRandom(3) always in [0, 3)");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(3) uniformity and range" << std::endl;
+        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(3) uniformity and range"
+                  << std::endl;
         all_ok &= ok;
     }
 
@@ -68,9 +72,10 @@ int main() {
         ok &= check(counts[0] >= 1300 && counts[0] <= 1700, "value 0 count in reasonable range");
         ok &= check(counts[1] >= 1300 && counts[1] <= 1700, "value 1 count in reasonable range");
         ok &= check(shuffler.getSecureRandom(mpz_class(2)) >= mpz_class(0) &&
-                    shuffler.getSecureRandom(mpz_class(2)) <= mpz_class(1),
+                        shuffler.getSecureRandom(mpz_class(2)) <= mpz_class(1),
                     "getSecureRandom(2) always in [0, 2)");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(2) uniformity and range" << std::endl;
+        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(2) uniformity and range"
+                  << std::endl;
         all_ok &= ok;
     }
 
@@ -83,7 +88,7 @@ int main() {
             counts[val.get_si()]++;
         }
         ok &= check(shuffler.getSecureRandom(mpz_class(100)) >= mpz_class(0) &&
-                    shuffler.getSecureRandom(mpz_class(100)) < mpz_class(100),
+                        shuffler.getSecureRandom(mpz_class(100)) < mpz_class(100),
                     "getSecureRandom(100) always in [0, 100)");
         // Check that not all values are the same (would indicate bug)
         bool all_same = true;
@@ -94,7 +99,8 @@ int main() {
             }
         }
         ok &= check(!all_same, "getSecureRandom(100) generates multiple different values");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(100) range and variety" << std::endl;
+        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(100) range and variety"
+                  << std::endl;
         all_ok &= ok;
     }
 
@@ -111,10 +117,13 @@ int main() {
             }
         }
         ok &= check(ok, "getSecureRandom(pk.q) always in [0, q)");
-        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(pk.q) range check" << std::endl;
+        std::cout << (ok ? "  PASS" : "  FAIL") << ": getSecureRandom(pk.q) range check"
+                  << std::endl;
         all_ok &= ok;
     }
 
-    std::cout << (all_ok ? "\nAll getSecureRandom uniformity tests passed." : "\nSome getSecureRandom uniformity tests FAILED.") << std::endl;
+    std::cout << (all_ok ? "\nAll getSecureRandom uniformity tests passed."
+                         : "\nSome getSecureRandom uniformity tests FAILED.")
+              << std::endl;
     return all_ok ? 0 : 1;
 }

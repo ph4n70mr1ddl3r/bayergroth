@@ -7,19 +7,21 @@ using namespace BayerGroth;
 
 namespace {
 
-bool check(bool condition, const char* message) {
+bool check(bool condition, const char *message)
+{
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
 }
 
 } // namespace
 
-int main() {
+int main()
+{
     std::mt19937_64 rng(20261130);
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();
-    const PublicKey& pk = key.pk;
+    const PublicKey &pk = key.pk;
 
     std::vector<Ciphertext> input;
     for (int m = 1; m <= 3; ++m) {
@@ -27,7 +29,7 @@ int main() {
     }
 
     std::vector<mpz_class> randomness(input.size());
-    for (auto& r : randomness) {
+    for (auto &r : randomness) {
         r = shuffler.generateRandomNumber(pk.q);
     }
     const std::vector<size_t> permutation = {2, 0, 1};
@@ -62,8 +64,7 @@ int main() {
                     "independently altered z9/z10 responses are rejected");
     }
 
-    std::cout << (ok ? "All proof-binding tests passed"
-                     : "Proof-binding tests FAILED")
+    std::cout << (ok ? "All proof-binding tests passed" : "Proof-binding tests FAILED")
               << std::endl;
     return ok ? 0 : 1;
 }
