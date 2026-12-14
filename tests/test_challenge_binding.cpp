@@ -1,6 +1,5 @@
 #include "bayer_groth_shuffle.h"
 #include <iostream>
-#include <random>
 #include <vector>
 
 using namespace BayerGroth;
@@ -22,7 +21,6 @@ mpz_class hex(const char *value)
 
 int main()
 {
-    std::mt19937_64 rng(20261215);
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();

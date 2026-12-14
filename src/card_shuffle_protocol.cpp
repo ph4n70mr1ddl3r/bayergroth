@@ -20,17 +20,7 @@ namespace {
 void reseedFromCSPRNG(std::mt19937_64 &rng)
 {
     std::vector<unsigned char> seed_bytes = getRandomBytesFromDevice(32);
-    struct SeedGuard {
-        std::vector<unsigned char> &bytes;
-        explicit SeedGuard(std::vector<unsigned char> &b) noexcept : bytes(b)
-        {}
-        ~SeedGuard() noexcept
-        {
-            secureClearBytes(bytes.data(), bytes.size());
-        }
-        SeedGuard(const SeedGuard &) = delete;
-        SeedGuard &operator=(const SeedGuard &) = delete;
-    } guard(seed_bytes);
+    const ScopedSecureClearBytes guard(seed_bytes);
     std::seed_seq seed_seq(seed_bytes.begin(), seed_bytes.end());
     rng.seed(seed_seq);
 }
@@ -99,19 +89,9 @@ TwoPlayerCardShuffle::TwoPlayerCardShuffle(int securityParam_) : shuffler(securi
     // or either rng.seed() throws, the already-drawn seed bytes are still
     // wiped instead of surviving in the freed heap buffer.
     std::vector<unsigned char> seed1 = getRandomBytesFromDevice(32);
-    struct SeedGuard {
-        std::vector<unsigned char> &bytes;
-        explicit SeedGuard(std::vector<unsigned char> &b) noexcept : bytes(b)
-        {}
-        ~SeedGuard() noexcept
-        {
-            secureClearBytes(bytes.data(), bytes.size());
-        }
-        SeedGuard(const SeedGuard &) = delete;
-        SeedGuard &operator=(const SeedGuard &) = delete;
-    } guard1(seed1);
+    const ScopedSecureClearBytes guard1(seed1);
     std::vector<unsigned char> seed2 = getRandomBytesFromDevice(32);
-    SeedGuard guard2(seed2);
+    const ScopedSecureClearBytes guard2(seed2);
     std::seed_seq seed_seq1(seed1.begin(), seed1.end());
     std::seed_seq seed_seq2(seed2.begin(), seed2.end());
     player1.rng.seed(seed_seq1);
@@ -169,10 +149,11 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
     player2.name = player2Name;
     player1.keyPair = std::move(keyPair1);
     player2.keyPair = std::move(keyPair2);
+    playersInitialized = true;
 
     std::cout << "\n=== Player Initialization ===" << std::endl;
-    std::cout << player1.name << " generated key pair" << std::endl;
-    std::cout << player2.name << " generated key pair" << std::flush;
+    std::cout << player1.name << " generated key pair" << std::flush;
+    std::cout << player2.name << " generated key pair" << std::endl;
 }
 
 BayerGroth::Ciphertext TwoPlayerCardShuffle::encryptCard(const BayerGroth::PublicKey &pk,
@@ -190,6 +171,9 @@ BayerGroth::Ciphertext TwoPlayerCardShuffle::encryptCard(const BayerGroth::Publi
 
 void TwoPlayerCardShuffle::setupDeck()
 {
+    if (!playersInitialized) {
+        throw std::runtime_error("Players not initialized (call initializePlayers first)");
+    }
     const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
 
     std::cout << "\n=== Setting Up Deck ===" << std::endl;
@@ -249,21 +233,8 @@ void TwoPlayerCardShuffle::player1Shuffle()
     // so it must be wiped on every exit path, not left in the freed vector
     // when shuffle() throws after the draws.
     std::vector<mpz_class> reencryptionRand;
-    struct MpzVectorGuard {
-        std::vector<mpz_class> &vec;
-        explicit MpzVectorGuard(std::vector<mpz_class> &v) noexcept : vec(v)
-        {}
-        ~MpzVectorGuard() noexcept
-        {
-            for (auto &val : vec) {
-                secureClearMpz(val);
-            }
-        }
-        MpzVectorGuard(const MpzVectorGuard &) = delete;
-        MpzVectorGuard &operator=(const MpzVectorGuard &) = delete;
-    };
     reencryptionRand.reserve(n);
-    const MpzVectorGuard rand_guard(reencryptionRand);
+    const ScopedSecureClearVector rand_guard(reencryptionRand);
     for (size_t i = 0; i < n; ++i) {
         reencryptionRand.push_back(shuffler.generateRandomNumber(player1.keyPair.pk.q));
     }
@@ -340,21 +311,8 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     // shuffle() (after the draws) wipes it instead of leaving it in the
     // freed heap buffer.
     std::vector<mpz_class> shuffleRand;
-    struct MpzVectorGuard {
-        std::vector<mpz_class> &vec;
-        explicit MpzVectorGuard(std::vector<mpz_class> &v) noexcept : vec(v)
-        {}
-        ~MpzVectorGuard() noexcept
-        {
-            for (auto &val : vec) {
-                secureClearMpz(val);
-            }
-        }
-        MpzVectorGuard(const MpzVectorGuard &) = delete;
-        MpzVectorGuard &operator=(const MpzVectorGuard &) = delete;
-    };
     shuffleRand.reserve(n);
-    const MpzVectorGuard rand_guard(shuffleRand);
+    const ScopedSecureClearVector rand_guard(shuffleRand);
     for (size_t i = 0; i < n; ++i) {
         shuffleRand.push_back(shuffler.generateRandomNumber(joint.q));
     }
@@ -427,12 +385,9 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
         std::cout << "ERROR: Deck has not been finally verified!" << std::endl;
         return false;
     }
-    if (position < 0 || position >= DECK_SIZE) {
+    if (position < 0 || position >= DECK_SIZE ||
+        static_cast<size_t>(position) >= deckState.encryptedCards.size()) {
         std::cout << "Invalid position!" << std::endl;
-        return false;
-    }
-    if (static_cast<size_t>(position) >= deckState.encryptedCards.size()) {
-        std::cout << "Deck not initialized or incomplete!" << std::endl;
         return false;
     }
 
@@ -461,56 +416,34 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     // already computed instead of leaving them in freed heap memory. (The
     // explicit secureClear below still runs for the success path; the
     // guards make the throw paths safe too.)
-    struct ShareGuard {
-        mpz_class &value;
-        explicit ShareGuard(mpz_class &v) noexcept : value(v)
-        {}
-        ~ShareGuard() noexcept
-        {
-            secureClearMpz(value);
-        }
-        ShareGuard(const ShareGuard &) = delete;
-        ShareGuard &operator=(const ShareGuard &) = delete;
-    };
-
     std::cout << player1.name << " providing decryption share (a^sk1)..." << std::endl;
     mpz_class share1;
-    const ShareGuard share1_guard(share1);
+    const ScopedSecureClear share1_guard(share1);
     mpz_powm(share1.get_mpz_t(), ct.a.get_mpz_t(), player1.keyPair.sk.get_mpz_t(),
              joint.p.get_mpz_t());
 
     std::cout << player2.name << " providing decryption share (a^sk2)..." << std::endl;
     mpz_class share2;
-    const ShareGuard share2_guard(share2);
+    const ScopedSecureClear share2_guard(share2);
     mpz_powm(share2.get_mpz_t(), ct.a.get_mpz_t(), player2.keyPair.sk.get_mpz_t(),
              joint.p.get_mpz_t());
 
     // Non-const: secureClear() below must be able to zero it (there is
     // intentionally no const overload).
     mpz_class combined_share = shuffler.modMul(share1, share2, joint.p);
-    const ShareGuard combined_share_guard(combined_share);
+    const ScopedSecureClear combined_share_guard(combined_share);
 
     std::cout << "Combining shares to reveal card..." << std::endl;
 
     mpz_class m_inv;
-    const ShareGuard m_inv_guard(m_inv);
+    const ScopedSecureClear m_inv_guard(m_inv);
     const bool inv_ok =
         mpz_invert(m_inv.get_mpz_t(), combined_share.get_mpz_t(), joint.p.get_mpz_t()) != 0;
     // Guarded from birth: the plaintext is sensitive, so every exit path
     // (including a throw from Card::fromInt below) wipes it instead of
     // leaving it in the freed heap buffer.
     mpz_class plaintext = shuffler.modMul(ct.b, m_inv, joint.p);
-    struct PlaintextGuard {
-        mpz_class &value;
-        explicit PlaintextGuard(mpz_class &v) noexcept : value(v)
-        {}
-        ~PlaintextGuard() noexcept
-        {
-            secureClearMpz(value);
-        }
-        PlaintextGuard(const PlaintextGuard &) = delete;
-        PlaintextGuard &operator=(const PlaintextGuard &) = delete;
-    } plaintext_guard(plaintext);
+    const ScopedSecureClear plaintext_guard(plaintext);
 
     // Clear shares as soon as they are consumed.
     secureClear(share1, share2, combined_share, m_inv);

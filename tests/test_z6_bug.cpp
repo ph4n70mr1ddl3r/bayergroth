@@ -1,6 +1,5 @@
 #include "bayer_groth_shuffle.h"
 #include <iostream>
-#include <random>
 #include <vector>
 
 using namespace BayerGroth;
@@ -16,7 +15,6 @@ bool check(bool condition, const char *message)
 
 int main()
 {
-    std::mt19937_64 rng(20261130);
     BayerGrothShuffle bg12(256);
 
     const KeyPair key = bg12.generateKeyPair();

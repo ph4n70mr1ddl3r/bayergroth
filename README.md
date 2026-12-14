@@ -78,8 +78,10 @@ Limitations — read before relying on this:
   also rejected, so validation cost stays bounded against adversarial keys;
   honestly generated keys (at most 4096 bits) are unaffected.
 - Exponentiations use GMP `mpz_powm`, which is not constant-time; the
-  constant-time helpers cover comparisons only. Do not expose secret-key
-  exponentiations to a timing oracle.
+  constant-time helpers cover comparisons only (and are used only where a
+  comparison outcome could leak a secret, e.g. `g^sk == h` at reveal;
+  public-value checks in `verify()` use plain equality). Do not expose
+  secret-key exponentiations to a timing oracle.
 - `BayerGrothShuffle` instances memoize the last validated public key, so an
   instance is not thread-safe for concurrent validation. `shuffle` is
   additionally not thread-safe on a single instance if the same
@@ -156,9 +158,13 @@ note below.)
 
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
   `h = g^sk`)
-- `encrypt(pk, message)` — message domain `[1, p)`; `decrypt(pk, sk, ct)`;
+- `encrypt(pk, message)` — message domain `[1, p)`; `decrypt(pk, sk, ct)`
+  (sk domain `[1, q)` — note `generateKeyPair()` never draws `sk == 1`,
+  but `decrypt` accepts the full documented domain);
   `reEncrypt(pk, ct, r)` — `r` domain `[0, q)`. All throw
-  `std::invalid_argument` outside their domains.
+  `std::invalid_argument` outside their domains. All key-taking entry
+  points accept any valid externally supplied key; `securityParam` only
+  sizes keys this instance generates.
 - `shuffle(pk, input, randomness, permutation, proof)` → output ciphertexts;
   `randomness` entries take values in `[0, q)`. Fills `proof` (which does
   not contain the permutation).
@@ -172,8 +178,11 @@ note below.)
   CSPRNG draw as the static `getSecureRandom(limit)`, as an instance
   method)
 - Static helpers: `modExp`, `modAdd`, `modSub`, `modMul`, `modInv`, `modDiv`,
-  `getSecureRandom(limit)`, `generatePermutation(n, rng)`,
-  `constantTimeEquals(...)`
+  `getSecureRandom(limit)`, `generatePermutation(n, rng)` (callers drawing
+  *secret* permutations must seed `rng` from a CSPRNG immediately before
+  use; fixed seeds are fine only for non-secret permutations),
+  `constantTimeEquals(...)` (reserved for secret-derived comparisons;
+  public-value checks in `verify()` use plain equality)
 - Free helpers: `estimateProofSize(proof)`, `estimateCiphertextSize(ct)`
   (sums of the byte lengths of the components' magnitudes; zero components
   contribute 0 bytes)
@@ -218,11 +227,12 @@ bayergroth/
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull
 request: a clang-format check (pinned `clang-format-18`, covering every
-source file under `src/`, `apps/`, and `tests/` by construction), a Release
-build with the full CTest suite and the demo app, a package job that
-installs the library and builds/runs a `find_package` consumer (without
-pkg-config, exercising the GMP fallback path), and a Debug build under
-AddressSanitizer and UndefinedBehaviorSanitizer running the suite.
+source file under `src/`, `apps/`, and `tests/` by construction), Release
+builds with the full CTest suite and the demo app under both GCC and
+clang++, a package job that installs the library and builds/runs a
+`find_package` consumer (without pkg-config, exercising the GMP fallback
+path), and a Debug build under AddressSanitizer and UndefinedBehaviorSanitizer
+running the suite.
 
 ## References
 

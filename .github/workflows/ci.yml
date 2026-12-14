@@ -34,6 +34,34 @@ jobs:
           find src apps tests \( -name '*.cpp' -o -name '*.h' \) -print0 \
             | xargs -0 clang-format-18 --dry-run --Werror
 
+  build-and-test-clang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache apt packages
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-apt-
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libssl-dev libgmp-dev pkg-config
+
+      - name: Configure (clang++)
+        run: cmake -S . -B build-clang -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++
+
+      - name: Build
+        run: cmake --build build-clang -j
+
+      - name: Test
+        run: ctest --test-dir build-clang --output-on-failure -j
+
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20

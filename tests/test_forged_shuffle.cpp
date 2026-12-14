@@ -1,6 +1,5 @@
 #include "bayer_groth_shuffle.h"
 #include <iostream>
-#include <random>
 #include <vector>
 
 using namespace BayerGroth;
@@ -69,11 +68,16 @@ ShuffleProof forgeProof(BayerGrothShuffle &shuffler, const PublicKey &pk,
         for (size_t i = 0; i < n; ++i) {
             proof.z3[i] = s[i][i];
             proof.z4[i] = s[i][i];
+            // Honest shape (see computeResponses): z5/z8 are the row
+            // response, z6/z7 the column response, duplicated across the
+            // A (g) and B (h) bases. Build the forgery in that shape so the
+            // verifier's per-element/product checks -- not the A/B
+            // consistency equality -- are what reject it.
             proof.z5[i] = BayerGrothShuffle::modMul(rowSum[i], challenge, q);
-            proof.z6[i] = proof.z5[i];
-            proof.z7[i] = BayerGrothShuffle::modMul(colSum[i], challenge, q);
-            proof.z8[i] = proof.z7[i];
-            if (proof.z3[i] == 0 || proof.z5[i] == 0 || proof.z7[i] == 0) {
+            proof.z8[i] = proof.z5[i];
+            proof.z6[i] = BayerGrothShuffle::modMul(colSum[i], challenge, q);
+            proof.z7[i] = proof.z6[i];
+            if (proof.z3[i] == 0 || proof.z5[i] == 0 || proof.z6[i] == 0) {
                 usable = false;
             }
         }
@@ -99,7 +103,6 @@ ShuffleProof forgeProof(BayerGrothShuffle &shuffler, const PublicKey &pk,
 
 int main()
 {
-    std::mt19937_64 rng(20261130);
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();

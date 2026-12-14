@@ -1,0 +1,111 @@
+#include "bayer_groth_shuffle.h"
+#include "crypto_utils.h"
+#include <iostream>
+#include <vector>
+
+using namespace BayerGroth;
+
+namespace {
+
+bool check(bool condition, const char *message)
+{
+    std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
+    return condition;
+}
+
+void thrower()
+{
+    throw std::runtime_error("forced throw for guard test");
+}
+
+} // namespace
+
+int main()
+{
+    bool ok = true;
+
+    // ScopedSecureClear: value cleared at scope exit and on the throw path.
+    {
+        mpz_class secret(987654321);
+        {
+            const ScopedSecureClear guard(secret);
+            (void) guard;
+        }
+        ok &= check(secret == 0, "ScopedSecureClear clears the guarded mpz at scope exit");
+    }
+    {
+        mpz_class secret(424242);
+        bool caught = false;
+        try {
+            const ScopedSecureClear guard(secret);
+            (void) guard;
+            thrower();
+        } catch (const std::runtime_error &) {
+            caught = true;
+        }
+        ok &= check(caught && secret == 0,
+                    "ScopedSecureClear clears the guarded mpz on a throw path");
+    }
+
+    // ScopedSecureClearBytes: buffer bytes zeroed at scope exit.
+    {
+        std::vector<unsigned char> bytes(16, 0xAB);
+        {
+            const ScopedSecureClearBytes guard(bytes);
+            (void) guard;
+        }
+        bool all_zero = true;
+        for (unsigned char byte : bytes) {
+            all_zero &= (byte == 0);
+        }
+        ok &= check(all_zero, "ScopedSecureClearBytes zeroes the guarded buffer");
+    }
+
+    // ScopedSecureClearVector: every element cleared.
+    {
+        std::vector<mpz_class> values = {mpz_class(11), mpz_class(22), mpz_class(33)};
+        {
+            const ScopedSecureClearVector guard(values);
+            (void) guard;
+        }
+        ok &= check(values[0] == 0 && values[1] == 0 && values[2] == 0,
+                    "ScopedSecureClearVector clears every element");
+    }
+
+    // ScopedSecureClearMatrix: every entry of every row cleared.
+    {
+        std::vector<std::vector<mpz_class>> matrix = {{mpz_class(1), mpz_class(2)},
+                                                      {mpz_class(3), mpz_class(4)}};
+        {
+            const ScopedSecureClearMatrix guard(matrix);
+            (void) guard;
+        }
+        bool all_zero = true;
+        for (const auto &row : matrix) {
+            for (const auto &value : row) {
+                all_zero &= (value == 0);
+            }
+        }
+        ok &= check(all_zero, "ScopedSecureClearMatrix clears every entry");
+    }
+
+    // Guards on empty containers are no-ops (no crash, no throw).
+    {
+        std::vector<mpz_class> empty_values;
+        std::vector<std::vector<mpz_class>> empty_matrix;
+        std::vector<unsigned char> empty_bytes;
+        {
+            const ScopedSecureClearVector guard_values(empty_values);
+            const ScopedSecureClearMatrix guard_matrix(empty_matrix);
+            const ScopedSecureClearBytes guard_bytes(empty_bytes);
+            (void) guard_values;
+            (void) guard_matrix;
+            (void) guard_bytes;
+        }
+        ok &= check(true, "guards on empty containers are safe no-ops");
+    }
+
+    std::cout << (ok ? "All secure-clear guard tests passed" : "Secure-clear guard tests FAILED")
+              << std::endl;
+    return ok ? 0 : 1;
+}

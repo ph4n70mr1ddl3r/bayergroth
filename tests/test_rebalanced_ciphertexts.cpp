@@ -1,6 +1,5 @@
 #include "bayer_groth_shuffle.h"
 #include <iostream>
-#include <random>
 #include <vector>
 
 using namespace BayerGroth;
@@ -26,7 +25,6 @@ mpz_class pickFactor(const PublicKey &pk, BayerGrothShuffle &shuffler)
 
 int main()
 {
-    std::mt19937_64 rng(20261130);
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();
@@ -106,10 +104,15 @@ int main()
     for (size_t i = 0; i < n; ++i) {
         proof.z3[i] = s[i][i];
         proof.z4[i] = s[i][i];
+        // Honest shape (see computeResponses): z5/z8 are the row response,
+        // z6/z7 the column response, duplicated across the A (g) and B (h)
+        // bases. Build the forgery in that shape so the verifier's
+        // per-element link checks -- not the A/B consistency equality --
+        // are what reject it.
         proof.z5[i] = BayerGrothShuffle::modMul(rowSum[i], challenge, pk.q);
-        proof.z6[i] = proof.z5[i];
-        proof.z7[i] = BayerGrothShuffle::modMul(colSum[i], challenge, pk.q);
-        proof.z8[i] = proof.z7[i];
+        proof.z8[i] = proof.z5[i];
+        proof.z6[i] = BayerGrothShuffle::modMul(colSum[i], challenge, pk.q);
+        proof.z7[i] = proof.z6[i];
     }
 
     const mpz_class sumZ2 = mpz_class(static_cast<int>(n));

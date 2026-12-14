@@ -1,5 +1,7 @@
 #include "bayer_groth_shuffle.h"
+#include "crypto_utils.h"
 #include <iostream>
+#include <numeric>
 #include <random>
 #include <vector>
 
@@ -11,6 +13,18 @@ bool check(bool condition, const char *message)
 {
     std::cout << "  " << (condition ? "PASS" : "FAIL") << ": " << message << std::endl;
     return condition;
+}
+
+// A fresh CSPRNG-derived seed for a one-shot mt19937_64 permutation draw.
+std::mt19937_64::result_type seedFromCSPRNG()
+{
+    auto seed_bytes = getRandomBytesFromDevice(sizeof(std::mt19937_64::result_type));
+    const ScopedSecureClearBytes guard(seed_bytes);
+    std::mt19937_64::result_type seed = 0;
+    for (unsigned char byte : seed_bytes) {
+        seed = static_cast<std::mt19937_64::result_type>(seed * 256 + byte);
+    }
+    return seed;
 }
 
 KeyPair makeCompatibleKeyPair(const KeyPair &base, BayerGrothShuffle &shuffler)
@@ -40,9 +54,6 @@ PublicKey jointPublicKey(const KeyPair &a, const KeyPair &b)
 
 int main()
 {
-    std::mt19937_64 rng1(20261208);
-    std::mt19937_64 rng2(20261209);
-
     BayerGrothShuffle shuffler(256);
 
     const KeyPair alice = shuffler.generateKeyPair();
@@ -55,8 +66,15 @@ int main()
         deck.push_back(shuffler.encrypt(joint, mpz_class(i)));
     }
 
-    // Player 1 shuffles honestly.
-    std::vector<size_t> perm1 = BayerGrothShuffle::generatePermutation(deck.size(), rng1);
+    // Player 1 shuffles honestly. Draw the secret permutation directly
+    // (fresh CSPRNG-seeded engine, shuffled in place) rather than through
+    // generatePermutation's caller-engine parameter.
+    std::vector<size_t> perm1(deck.size());
+    std::iota(perm1.begin(), perm1.end(), size_t{0});
+    {
+        std::mt19937_64 rng(seedFromCSPRNG());
+        std::shuffle(perm1.begin(), perm1.end(), rng);
+    }
     std::vector<mpz_class> rand1(deck.size());
     for (size_t i = 0; i < deck.size(); ++i) {
         rand1[i] = shuffler.generateRandomNumber(joint.q);
@@ -75,8 +93,12 @@ int main()
     for (int i = 6; i >= 1; --i) { // attacker-chosen plaintext order
         substitutedDeck.push_back(shuffler.encrypt(joint, mpz_class(i)));
     }
-    std::vector<size_t> permBad =
-        BayerGrothShuffle::generatePermutation(substitutedDeck.size(), rng2);
+    std::vector<size_t> permBad(substitutedDeck.size());
+    std::iota(permBad.begin(), permBad.end(), size_t{0});
+    {
+        std::mt19937_64 rng(seedFromCSPRNG());
+        std::shuffle(permBad.begin(), permBad.end(), rng);
+    }
     std::vector<mpz_class> randBad(substitutedDeck.size());
     for (size_t i = 0; i < substitutedDeck.size(); ++i) {
         randBad[i] = shuffler.generateRandomNumber(joint.q);
@@ -94,7 +116,12 @@ int main()
     // Honest player 2: shuffle player 1's actual output directly. shuffle()
     // already performs re-encryption, so no separate manual re-encryption step
     // is needed (and a separate unproven step would allow substitution).
-    std::vector<size_t> perm2 = BayerGrothShuffle::generatePermutation(player1Output.size(), rng2);
+    std::vector<size_t> perm2(player1Output.size());
+    std::iota(perm2.begin(), perm2.end(), size_t{0});
+    {
+        std::mt19937_64 rng(seedFromCSPRNG());
+        std::shuffle(perm2.begin(), perm2.end(), rng);
+    }
     std::vector<mpz_class> rand2(player1Output.size());
     for (size_t i = 0; i < player1Output.size(); ++i) {
         rand2[i] = shuffler.generateRandomNumber(joint.q);

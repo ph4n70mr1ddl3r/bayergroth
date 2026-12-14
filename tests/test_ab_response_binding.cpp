@@ -1,6 +1,5 @@
 #include "bayer_groth_shuffle.h"
 #include <iostream>
-#include <random>
 #include <vector>
 
 using namespace BayerGroth;
@@ -111,7 +110,6 @@ ShuffleProof buildProof(BayerGrothShuffle &shuffler, const PublicKey &pk,
 
 int main()
 {
-    std::mt19937_64 rng(20261208);
     BayerGrothShuffle shuffler(256);
 
     const KeyPair key = shuffler.generateKeyPair();

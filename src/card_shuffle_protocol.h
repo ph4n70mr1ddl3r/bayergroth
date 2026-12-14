@@ -67,6 +67,7 @@ class TwoPlayerCardShuffle {
     [[nodiscard]] bool player1Verify();
     [[nodiscard]] bool cooperativeReveal(int position, Card &card);
     // Reveals every position; returns false if any card failed to reveal.
+    // Prints progress to std::cout like the other demo-facing methods.
     [[nodiscard]] bool revealAllCards();
 
   private:
@@ -74,6 +75,10 @@ class TwoPlayerCardShuffle {
     Player player1;
     Player player2;
     DeckState deckState;
+    // Set by initializePlayers() once both key pairs are installed. Guards
+    // setupDeck() explicitly instead of relying on encrypt() rejecting a
+    // joint key built from zero-valued fields.
+    bool playersInitialized = false;
 
     [[nodiscard]] BayerGroth::Ciphertext encryptCard(const BayerGroth::PublicKey &pk,
                                                      const Card &card);

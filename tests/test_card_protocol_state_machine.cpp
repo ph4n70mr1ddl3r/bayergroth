@@ -26,7 +26,7 @@ int main()
         bool setupThrew = false;
         try {
             proto.setupDeck();
-        } catch (const std::invalid_argument &) {
+        } catch (const std::runtime_error &) {
             setupThrew = true;
         }
         ok &= check(setupThrew, "setupDeck before initializePlayers throws");

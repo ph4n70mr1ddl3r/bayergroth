@@ -71,4 +71,86 @@ void secureClear(T &first, Rest &...rest) noexcept
     (secureClearOne(rest), ...);
 }
 
+// Scope guards that securely clear the watched value on destruction, on
+// every exit path (including throws). Construct one immediately after the
+// secret is drawn/computed and inherited from -- "guard from birth" -- so
+// a throw part-way through a multi-step derivation cannot leave a partial
+// secret in freed heap memory. Replaces the per-site local guard structs
+// that used to be duplicated across the two protocol .cpp files.
+//
+// The guarded object must outlive the guard; declare + guard before any
+// operation that may throw. secureClearMpz is noexcept, so the destructor
+// is safe in noexcept contexts. For std::vector<unsigned char> the wipe
+// uses OPENSSL_cleanse directly (secureClearBytes would throw on a null
+// buffer with nonzero size, which cannot happen for a live vector, but
+// the guard must stay noexcept regardless).
+class ScopedSecureClear {
+  public:
+    explicit ScopedSecureClear(mpz_class &value) noexcept : target_(value)
+    {}
+    ScopedSecureClear(const ScopedSecureClear &) = delete;
+    ScopedSecureClear &operator=(const ScopedSecureClear &) = delete;
+    ~ScopedSecureClear() noexcept
+    {
+        secureClearMpz(target_);
+    }
+
+  private:
+    mpz_class &target_;
+};
+
+class ScopedSecureClearBytes {
+  public:
+    explicit ScopedSecureClearBytes(std::vector<unsigned char> &buffer) noexcept : buffer_(buffer)
+    {}
+    ScopedSecureClearBytes(const ScopedSecureClearBytes &) = delete;
+    ScopedSecureClearBytes &operator=(const ScopedSecureClearBytes &) = delete;
+    ~ScopedSecureClearBytes() noexcept
+    {
+        if (!buffer_.empty()) {
+            OPENSSL_cleanse(buffer_.data(), buffer_.size());
+        }
+    }
+
+  private:
+    std::vector<unsigned char> &buffer_;
+};
+
+class ScopedSecureClearVector {
+  public:
+    explicit ScopedSecureClearVector(std::vector<mpz_class> &values) noexcept : values_(values)
+    {}
+    ScopedSecureClearVector(const ScopedSecureClearVector &) = delete;
+    ScopedSecureClearVector &operator=(const ScopedSecureClearVector &) = delete;
+    ~ScopedSecureClearVector() noexcept
+    {
+        for (auto &value : values_) {
+            secureClearMpz(value);
+        }
+    }
+
+  private:
+    std::vector<mpz_class> &values_;
+};
+
+class ScopedSecureClearMatrix {
+  public:
+    explicit ScopedSecureClearMatrix(std::vector<std::vector<mpz_class>> &matrix) noexcept
+        : matrix_(matrix)
+    {}
+    ScopedSecureClearMatrix(const ScopedSecureClearMatrix &) = delete;
+    ScopedSecureClearMatrix &operator=(const ScopedSecureClearMatrix &) = delete;
+    ~ScopedSecureClearMatrix() noexcept
+    {
+        for (auto &row : matrix_) {
+            for (auto &value : row) {
+                secureClearMpz(value);
+            }
+        }
+    }
+
+  private:
+    std::vector<std::vector<mpz_class>> &matrix_;
+};
+
 #endif // CRYPTO_UTILS_H

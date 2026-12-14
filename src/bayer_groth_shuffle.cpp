@@ -237,7 +237,7 @@ bool BayerGrothShuffle::isValidPublicKey(const PublicKey &pk) noexcept
         return false;
     if (pk.h <= ONE || pk.h >= pk.p)
         return false;
-    if (constantTimeEquals(pk.g, pk.h))
+    if (pk.g == pk.h)
         return false;
 
     mpz_class p_minus_one;
@@ -557,17 +557,7 @@ Ciphertext BayerGrothShuffle::encrypt(const PublicKey &pk, const mpz_class &mess
     // is wiped on every exit path, including a throw from the powms below
     // (ct.a/ct.b are public outputs and stay).
     mpz_class r = getRandomExponent(pk.q);
-    struct RandomnessGuard {
-        mpz_class &value;
-        explicit RandomnessGuard(mpz_class &v) noexcept : value(v)
-        {}
-        ~RandomnessGuard() noexcept
-        {
-            secureClearMpz(value);
-        }
-        RandomnessGuard(const RandomnessGuard &) = delete;
-        RandomnessGuard &operator=(const RandomnessGuard &) = delete;
-    } r_guard(r);
+    const ScopedSecureClear r_guard(r);
 
     Ciphertext ct;
     mpz_powm(ct.a.get_mpz_t(), pk.g.get_mpz_t(), r.get_mpz_t(), pk.p.get_mpz_t());
@@ -631,20 +621,10 @@ mpz_class BayerGrothShuffle::decrypt(const PublicKey &pk, const mpz_class &sk,
     // every exit path (including the throw below) wipes them. The
     // plaintext is returned to the caller, who owns their copy.
     mpz_class a_sk;
-    struct SecretGuard {
-        mpz_class &value;
-        explicit SecretGuard(mpz_class &v) noexcept : value(v)
-        {}
-        ~SecretGuard() noexcept
-        {
-            secureClearMpz(value);
-        }
-        SecretGuard(const SecretGuard &) = delete;
-        SecretGuard &operator=(const SecretGuard &) = delete;
-    } a_sk_guard(a_sk);
+    const ScopedSecureClear a_sk_guard(a_sk);
     mpz_powm(a_sk.get_mpz_t(), ct.a.get_mpz_t(), sk.get_mpz_t(), pk.p.get_mpz_t());
     mpz_class a_sk_inv;
-    const SecretGuard a_sk_inv_guard(a_sk_inv);
+    const ScopedSecureClear a_sk_inv_guard(a_sk_inv);
     if (mpz_invert(a_sk_inv.get_mpz_t(), a_sk.get_mpz_t(), pk.p.get_mpz_t()) == 0) {
         throw std::runtime_error("Modular inverse does not exist");
     }
@@ -1007,21 +987,8 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
     // it like the S matrix below so every exit path (including a throw from
     // generateCommitments/computeChallenge) wipes it instead of leaving it
     // in freed heap memory.
-    struct MpzVectorGuard {
-        std::vector<mpz_class> &vec;
-        explicit MpzVectorGuard(std::vector<mpz_class> &v) noexcept : vec(v)
-        {}
-        ~MpzVectorGuard() noexcept
-        {
-            for (auto &val : vec) {
-                secureClearMpz(val);
-            }
-        }
-        MpzVectorGuard(const MpzVectorGuard &) = delete;
-        MpzVectorGuard &operator=(const MpzVectorGuard &) = delete;
-    };
     std::vector<mpz_class> outputRand(n);
-    const MpzVectorGuard output_rand_guard(outputRand);
+    const ScopedSecureClearVector output_rand_guard(outputRand);
     for (size_t i = 0; i < n; ++i) {
         outputRand[i] = getRandomExponent(pk.q);
     }
@@ -1043,26 +1010,11 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
     // scope exits on *every* path, including a computeChallenge() or
     // computeResponses() failure -- clearing only on the success path below
     // would leave the exponents resident in freed heap memory after a throw.
-    struct SecretMatrixGuard {
-        std::vector<std::vector<mpz_class>> &matrix;
-        explicit SecretMatrixGuard(std::vector<std::vector<mpz_class>> &m) noexcept : matrix(m)
-        {}
-        ~SecretMatrixGuard() noexcept
-        {
-            for (auto &row : matrix) {
-                for (auto &val : row) {
-                    secureClearMpz(val);
-                }
-            }
-        }
-        SecretMatrixGuard(const SecretMatrixGuard &) = delete;
-        SecretMatrixGuard &operator=(const SecretMatrixGuard &) = delete;
-    };
     // S is guarded before generateCommitments() fills it in place, so a
     // throw mid-generation (e.g. a CSPRNG failure) still wipes the
     // partially filled exponents instead of leaving them in freed heap.
     std::vector<std::vector<mpz_class>> S_matrix;
-    const SecretMatrixGuard s_guard(S_matrix);
+    const ScopedSecureClearMatrix s_guard(S_matrix);
     generateCommitments(pk, n, proof, S_matrix);
 
     mpz_class challenge = computeChallenge(pk, input, output, permutation, proof);
@@ -1151,13 +1103,16 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
     // A and B must commit to the same exponent matrix. The row, column and
     // total responses derived from A must therefore match those derived from
     // B; otherwise a cheating prover could commit A and B independently.
+    // Every value compared in verifyEquations is public (proof fields and
+    // exponentiations of public values by the public challenge), so plain
+    // == is used here: constantTimeEquals is reserved for comparisons whose
+    // outcome could leak a secret (e.g. cooperativeReveal's g^sk == h check).
     for (size_t i = 0; i < n; ++i) {
-        if (!constantTimeEquals(proof.z5[i], proof.z8[i]) ||
-            !constantTimeEquals(proof.z6[i], proof.z7[i])) {
+        if (proof.z5[i] != proof.z8[i] || proof.z6[i] != proof.z7[i]) {
             return false;
         }
     }
-    if (!constantTimeEquals(proof.z9, proof.z10)) {
+    if (proof.z9 != proof.z10) {
         return false;
     }
 
@@ -1173,12 +1128,12 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
     sum_z1 = modAdd(sum_z1, ZERO, pk.q);
 
     mpz_class g_sum_z1 = modExp(pk.g, sum_z1, pk.p);
-    if (!constantTimeEquals(g_sum_z1, proof.t)) {
+    if (g_sum_z1 != proof.t) {
         return false;
     }
 
     mpz_class h_sum_z1 = modExp(pk.h, sum_z1, pk.p);
-    if (!constantTimeEquals(h_sum_z1, proof.u)) {
+    if (h_sum_z1 != proof.u) {
         return false;
     }
 
@@ -1200,8 +1155,7 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
 
         const mpz_class expected_a = modMul(input[src].a, modExp(pk.g, exponent, pk.p), pk.p);
         const mpz_class expected_b = modMul(input[src].b, modExp(pk.h, exponent, pk.p), pk.p);
-        if (!constantTimeEquals(expected_a, output[i].a) ||
-            !constantTimeEquals(expected_b, output[i].b)) {
+        if (expected_a != output[i].a || expected_b != output[i].b) {
             return false;
         }
     }
@@ -1228,14 +1182,14 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
     mpz_class input_a_inverse = modInv(input_a_product, pk.p);
     mpz_class expected_t = modMul(output_a_product, input_a_inverse, pk.p);
     expected_t = modMul(expected_t, modExp(pk.g, reencryption_exponent, pk.p), pk.p);
-    if (!constantTimeEquals(expected_t, proof.t)) {
+    if (expected_t != proof.t) {
         return false;
     }
 
     mpz_class input_b_inverse = modInv(input_b_product, pk.p);
     mpz_class expected_u = modMul(output_b_product, input_b_inverse, pk.p);
     expected_u = modMul(expected_u, modExp(pk.h, reencryption_exponent, pk.p), pk.p);
-    if (!constantTimeEquals(expected_u, proof.u)) {
+    if (expected_u != proof.u) {
         return false;
     }
 
@@ -1245,23 +1199,10 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
     }
 
     for (size_t i = 0; i < n; ++i) {
-        mpz_class g_z3 = modExp(pk.g, proof.z3[i], pk.p);
-        if (!constantTimeEquals(g_z3, proof.A[i][permutation[i]])) {
-            return false;
-        }
-
-        mpz_class h_z3 = modExp(pk.h, proof.z3[i], pk.p);
-        if (!constantTimeEquals(h_z3, proof.B[i][permutation[i]])) {
-            return false;
-        }
-
-        mpz_class g_z4 = modExp(pk.g, proof.z4[i], pk.p);
-        if (!constantTimeEquals(g_z4, proof.A[inv_perm[i]][i])) {
-            return false;
-        }
-
-        mpz_class h_z4 = modExp(pk.h, proof.z4[i], pk.p);
-        if (!constantTimeEquals(h_z4, proof.B[inv_perm[i]][i])) {
+        if (modExp(pk.g, proof.z3[i], pk.p) != proof.A[i][permutation[i]] ||
+            modExp(pk.h, proof.z3[i], pk.p) != proof.B[i][permutation[i]] ||
+            modExp(pk.g, proof.z4[i], pk.p) != proof.A[inv_perm[i]][i] ||
+            modExp(pk.h, proof.z4[i], pk.p) != proof.B[inv_perm[i]][i]) {
             return false;
         }
     }
@@ -1292,27 +1233,23 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
         const mpz_class prod_B_row_c = modExp(prod_B_row, challenge, pk.p);
         prod_A_all_pow = modMul(prod_A_all_pow, prod_A_row_c, pk.p);
         prod_B_all_pow = modMul(prod_B_all_pow, prod_B_row_c, pk.p);
-        if (!constantTimeEquals(modExp(pk.g, proof.z5[i], pk.p), prod_A_row_c)) {
+        if (modExp(pk.g, proof.z5[i], pk.p) != prod_A_row_c) {
             return false;
         }
-        if (!constantTimeEquals(modExp(pk.h, proof.z8[i], pk.p), prod_B_row_c)) {
+        if (modExp(pk.h, proof.z8[i], pk.p) != prod_B_row_c) {
             return false;
         }
     }
 
     for (size_t i = 0; i < n; ++i) {
-        if (!constantTimeEquals(modExp(pk.h, proof.z6[i], pk.p),
-                                modExp(prod_B_col[i], challenge, pk.p))) {
-            return false;
-        }
-        if (!constantTimeEquals(modExp(pk.g, proof.z7[i], pk.p),
-                                modExp(prod_A_col[i], challenge, pk.p))) {
+        if (modExp(pk.h, proof.z6[i], pk.p) != modExp(prod_B_col[i], challenge, pk.p) ||
+            modExp(pk.g, proof.z7[i], pk.p) != modExp(prod_A_col[i], challenge, pk.p)) {
             return false;
         }
     }
 
-    if (!constantTimeEquals(modExp(pk.g, proof.z9, pk.p), prod_A_all_pow) ||
-        !constantTimeEquals(modExp(pk.h, proof.z10, pk.p), prod_B_all_pow)) {
+    if (modExp(pk.g, proof.z9, pk.p) != prod_A_all_pow ||
+        modExp(pk.h, proof.z10, pk.p) != prod_B_all_pow) {
         return false;
     }
 
@@ -1320,7 +1257,7 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
     for (size_t i = 0; i < n; ++i) {
         expected_d = modMul(expected_d, proof.D[i][permutation[i]], pk.p);
     }
-    if (!constantTimeEquals(proof.d, expected_d)) {
+    if (proof.d != expected_d) {
         return false;
     }
 
