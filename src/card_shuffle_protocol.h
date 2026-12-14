@@ -9,6 +9,11 @@
 namespace CardShuffle {
 
 constexpr int DECK_SIZE = 52;
+// Suits/ranks per card: DECK_SIZE-sized facts with one home, so isValid()
+// bounds and fromInt()'s suit/rank split cannot drift from the deck size.
+constexpr int NUM_SUITS = 4;
+constexpr int NUM_RANKS = 13;
+static_assert(NUM_SUITS * NUM_RANKS == DECK_SIZE, "Deck must be suits x ranks");
 
 // Fixed int underlying type: Card::isValid() inspects a stored suit through
 // its integer representation (see card_shuffle_protocol.cpp), which requires

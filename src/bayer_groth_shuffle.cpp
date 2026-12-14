@@ -117,10 +117,6 @@ struct EvpMdCtx {
     {
         return ctx;
     }
-    const EVP_MD_CTX *get() const noexcept
-    {
-        return ctx;
-    }
 };
 
 struct GmpRandState {

@@ -54,7 +54,7 @@ int Card::toInt() const noexcept
     if (!isValid()) {
         return -1;
     }
-    return suit * 13 + rank;
+    return suit * NUM_RANKS + rank;
 }
 
 bool Card::isValid() const noexcept
@@ -69,7 +69,7 @@ bool Card::isValid() const noexcept
     static_assert(sizeof(Suit) == sizeof(int), "Suit must be int-sized for isValid()");
     int suit_value = 0;
     std::memcpy(&suit_value, &suit, sizeof(Suit));
-    return suit_value >= 0 && suit_value < 4 && rank >= 0 && rank < 13;
+    return suit_value >= 0 && suit_value < NUM_SUITS && rank >= 0 && rank < NUM_RANKS;
 }
 
 Card Card::fromInt(int value)
@@ -78,8 +78,8 @@ Card Card::fromInt(int value)
         throw std::invalid_argument("Card value out of range: " + std::to_string(value));
     }
     Card card;
-    card.suit = static_cast<Suit>(value / 13);
-    card.rank = value % 13;
+    card.suit = static_cast<Suit>(value / NUM_RANKS);
+    card.rank = value % NUM_RANKS;
     return card;
 }
 
@@ -151,7 +151,7 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
     playersInitialized = true;
 
     std::cout << "\n=== Player Initialization ===" << std::endl;
-    std::cout << player1.name << " generated key pair" << std::flush;
+    std::cout << player1.name << " generated key pair" << std::endl;
     std::cout << player2.name << " generated key pair" << std::endl;
 }
 
@@ -453,6 +453,8 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
 
     // Clear shares as soon as they are consumed.
     secureClear(share1, share2, combined_share, m_inv);
+    // encryptCard() encodes cards as plaintexts in [1, DECK_SIZE]; anything
+    // outside that range after decryption means the deck is not ours.
     if (plaintext < mpz_class(1) || plaintext > mpz_class(DECK_SIZE)) {
         std::cout << "ERROR: Decrypted value out of valid card range!" << std::endl;
         return false;
