@@ -1,5 +1,6 @@
 #include "bayer_groth_shuffle.h"
 #include "crypto_utils.h"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>

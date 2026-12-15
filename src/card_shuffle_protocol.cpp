@@ -474,14 +474,20 @@ bool TwoPlayerCardShuffle::revealAllCards()
     std::cout << "Cards will be revealed in order (0-" << (DECK_SIZE - 1) << "):" << std::endl;
     std::cout << std::string(50, '-') << std::endl;
 
+    if (!deckState.finalVerified) {
+        std::cout << "ERROR: Deck has not been finally verified!" << std::endl;
+        std::cout << std::string(50, '-') << std::endl;
+        return false;
+    }
+
     int failures = 0;
     for (int i = 0; i < DECK_SIZE; ++i) {
         Card card;
-        if (cooperativeReveal(i, card)) {
-            std::cout << "Position " << std::setw(2) << i << ": " << card.toString() << std::flush;
-        } else {
-            failures++;
-            std::cout << "Position " << std::setw(2) << i << ": FAILED" << std::endl;
+        if (!cooperativeReveal(i, card)) {
+            ++failures;
+            // A systemic failure (e.g. key mismatch) will not recover for
+            // later positions; stop to avoid repeating the same error.
+            break;
         }
     }
     std::cout << std::string(50, '-') << std::endl;
