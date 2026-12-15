@@ -9,6 +9,8 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 namespace BayerGroth {
 

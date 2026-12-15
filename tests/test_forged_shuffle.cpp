@@ -2,6 +2,7 @@
 #include "test_support.h"
 #include <iostream>
 #include <vector>
+#include <stdexcept>
 
 using namespace BayerGroth;
 

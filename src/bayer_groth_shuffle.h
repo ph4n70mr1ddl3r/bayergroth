@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <gmpxx.h>
 #include <random>
+#include <stdexcept>
 #include <vector>
 
 namespace BayerGroth {

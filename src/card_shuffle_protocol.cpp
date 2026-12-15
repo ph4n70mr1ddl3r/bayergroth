@@ -2,8 +2,9 @@
 #include "crypto_utils.h"
 #include <cstring>
 #include <gmp.h>
-#include <iomanip>
 #include <iostream>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace CardShuffle {
@@ -328,9 +329,9 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     round.outputCards = outputCards;
     deckState.shuffleHistory.push_back(std::move(round));
 
-    // The round and the live deck must hold the same output ciphertexts:
-    // copy them out of the stored round, which now owns the only copy.
-    deckState.encryptedCards = deckState.shuffleHistory.back().outputCards;
+    // The round and the live deck must both hold the output ciphertexts.
+    // History already owns a copy; move the local into the live deck.
+    deckState.encryptedCards = std::move(outputCards);
 
     deckState.currentPlayerIndex = 0;
     deckState.finalVerified = false;

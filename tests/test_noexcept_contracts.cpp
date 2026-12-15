@@ -4,6 +4,7 @@
 #include "test_support.h"
 #include <iostream>
 #include <type_traits>
+#include <stdexcept>
 
 using namespace BayerGroth;
 

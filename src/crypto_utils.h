@@ -6,6 +6,7 @@
 #include <gmp.h>
 #include <gmpxx.h>
 #include <openssl/crypto.h>
+#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
