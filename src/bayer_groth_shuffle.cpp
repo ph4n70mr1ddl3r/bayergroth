@@ -207,6 +207,10 @@ void BayerGrothShuffle::hashMpzToDigest(void *ctx_void, const mpz_class &value)
     }
     size_t exported = 0;
     mpz_export(bytes, &exported, 1, 1, 0, 0, value.get_mpz_t());
+    if (exported != size && exported != 0) {
+        OPENSSL_cleanse(bytes, size);
+        throw std::runtime_error("mpz_export wrote unexpected byte count");
+    }
     const bool ok = exported == 0 || EVP_DigestUpdate(ctx, bytes, exported) == 1;
     OPENSSL_cleanse(bytes, size);
     if (!ok) {
