@@ -140,13 +140,12 @@ TwoPlayerCardShuffle::~TwoPlayerCardShuffle() noexcept
     // The stored permutations are secret shuffle orders: wipe them before
     // member destruction frees their heap storage.
     wipeShuffleHistory(deckState.shuffleHistory);
-    // Overwrite each RNG state with a deterministic seed so the last
-    // shuffle's secret permutation is not left in the freed object. catch
-    // (...) keeps this noexcept destructor safe if an implementation's
-    // seed() ever throws.
+    // Re-seed both players' RNG from the OS CSPRNG so the last shuffle's
+    // secret permutation is not left in the freed object. catch (...) keeps
+    // this noexcept destructor safe if an implementation's seed() ever throws.
     try {
-        player1.rng.seed(0);
-        player2.rng.seed(0);
+        reseedFromCSPRNG(player1.rng);
+        reseedFromCSPRNG(player2.rng);
     } catch (...) {
     }
 }
