@@ -93,7 +93,12 @@ void secureClearMpz(mpz_class &val) noexcept
         mp_limb_t *limbs = mpz_limbs_write(mpz, alloc);
         if (limbs) {
             OPENSSL_cleanse(limbs, static_cast<size_t>(alloc) * sizeof(mp_limb_t));
-            mpz_limbs_finish(mpz, alloc);
+            // Finish with size 0 (the canonical value zero) rather than
+            // alloc: declaring alloc zero limbs would publish a
+            // non-normalized value to GMP until the set_ui below. The
+            // allocation (now all zeroes) is kept for GMP to reuse/free.
+            mpz_limbs_finish(mpz, 0);
+            return;
         }
     }
     mpz_set_ui(mpz, 0);

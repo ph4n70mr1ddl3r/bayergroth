@@ -71,8 +71,9 @@ class TwoPlayerCardShuffle {
     [[nodiscard]] bool player2VerifyAndShuffle();
     [[nodiscard]] bool player1Verify();
     [[nodiscard]] bool cooperativeReveal(int position, Card &card);
-    // Reveals every position; returns false if any card failed to reveal.
-    // Prints progress to std::cout like the other demo-facing methods.
+    // Reveals positions in order, stopping at the first failed reveal;
+    // returns true iff every position was revealed. Prints progress to
+    // std::cout like the other demo-facing methods.
     [[nodiscard]] bool revealAllCards();
 
   private:

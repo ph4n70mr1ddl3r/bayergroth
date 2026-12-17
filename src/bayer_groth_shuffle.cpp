@@ -187,7 +187,7 @@ void BayerGrothShuffle::hashMpzToDigest(void *ctx_void, const mpz_class &value)
     // mpz_export drops the sign so -5 and 5 would collide. Commit to the
     // sign and length of every value so the transcript is unambiguous.
     const bool negative = value < ZERO;
-    const size_t size = value == ZERO ? 0 : (mpz_sizeinbase(value.get_mpz_t(), 2) + 7) / 8;
+    const size_t size = serializedMpzSize(value);
 
     digestSizeT(ctx, negative ? 1 : 0);
     digestSizeT(ctx, size);
@@ -349,22 +349,22 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class &limit)
     mpz_class max_valid_plus_one = (range_pow / limit) * limit;
 
     while (true) {
+        // Guard the raw draw and its imported value from birth: if
+        // mpz_import (or a later operation) throws, neither the raw entropy
+        // nor the wider-range integer may survive in freed heap memory.
         std::vector<unsigned char> random_bytes = getRandomBytesFromDevice(byte_count);
+        const ScopedSecureClearBytes bytes_guard(random_bytes);
 
         mpz_class result_mpz;
+        const ScopedSecureClear result_mpz_guard(result_mpz);
         mpz_import(result_mpz.get_mpz_t(), byte_count, 1, 1, 0, 0, random_bytes.data());
 
-        const bool accepted = result_mpz < max_valid_plus_one;
-        secureClearBytes(random_bytes.data(), random_bytes.size());
-        if (accepted) {
-            mpz_class result = result_mpz % limit;
-            // Wipe the raw draw: it is uniform over a wider range than the
-            // returned value, and leaving it in freed heap memory would
-            // expose more entropy output than the caller received.
-            secureClearMpz(result_mpz);
-            return result;
+        if (result_mpz < max_valid_plus_one) {
+            // Both guards wipe the raw draw as the final return value is
+            // produced: the raw draw is uniform over a wider range than the
+            // returned value and must not outlive this call.
+            return result_mpz % limit;
         }
-        secureClearMpz(result_mpz);
     }
 }
 
@@ -875,7 +875,9 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
     // divisions. Entries are in [0, q), so each raw sum stays below n*q --
     // small next to the exponentiations elsewhere.
     std::vector<mpz_class> row_sum(n, ZERO);
+    const ScopedSecureClearVector row_sum_guard(row_sum);
     std::vector<mpz_class> col_sum(n, ZERO);
+    const ScopedSecureClearVector col_sum_guard(col_sum);
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < n; ++j) {
             row_sum[i] += S_matrix[i][j];
@@ -916,12 +918,14 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
     }
 
     mpz_class sum_all_s = ZERO;
+    const ScopedSecureClear sum_all_s_guard(sum_all_s);
     for (size_t i = 0; i < n; ++i) {
         sum_all_s += row_sum[i];
     }
     sum_all_s = modAdd(sum_all_s, ZERO, pk.q);
 
     mpz_class sum_s_c = modMul(sum_all_s, challenge, pk.q);
+    const ScopedSecureClear sum_s_c_guard(sum_s_c);
 
     proof.z9 = sum_s_c;
     proof.z10 = sum_s_c;
@@ -1005,8 +1009,8 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
         // verifier reconstructs in verifyEquations.
         const size_t src = permutation[i];
         mpz_class total_rand = modAdd(randomness[src], outputRand[i], pk.q);
+        const ScopedSecureClear total_rand_guard(total_rand);
         Ciphertext ct = reEncryptUnchecked(pk, input[src], total_rand);
-        secureClearMpz(total_rand);
         output[i] = std::move(ct);
     }
 
@@ -1024,17 +1028,20 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
     mpz_class challenge = computeChallenge(pk, input, output, permutation, proof);
 
     mpz_class sum_output_rand = ZERO;
+    const ScopedSecureClear sum_output_guard(sum_output_rand);
     for (size_t i = 0; i < n; ++i) {
         sum_output_rand += outputRand[i];
     }
     sum_output_rand = modAdd(sum_output_rand, ZERO, pk.q);
     mpz_class sum_input_rand = ZERO;
+    const ScopedSecureClear sum_input_guard(sum_input_rand);
     for (size_t i = 0; i < n; ++i) {
         sum_input_rand += randomness[i];
     }
     sum_input_rand = modAdd(sum_input_rand, ZERO, pk.q);
     mpz_class expected_sum_z1 =
         modAdd(sum_output_rand, modMul(challenge, sum_input_rand, pk.q), pk.q);
+    const ScopedSecureClear expected_sum_guard(expected_sum_z1);
 
     computeResponses(pk, S_matrix, randomness, outputRand, permutation, challenge, proof);
     // S_matrix is wiped by s_guard when this function returns.

@@ -3,6 +3,7 @@
 #include <cstring>
 #include <gmp.h>
 #include <iostream>
+#include <openssl/crypto.h>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -25,6 +26,43 @@ void reseedFromCSPRNG(std::mt19937_64 &rng)
     std::seed_seq seed_seq(seed_bytes.begin(), seed_bytes.end());
     rng.seed(seed_seq);
 }
+
+// The permutations are secret (revealing one reveals the shuffle order), so
+// wipe their storage before clearing/freeing the vector instead of leaving
+// the order behind in freed heap memory. noexcept: called from destructors.
+void wipePermutation(std::vector<size_t> &permutation) noexcept
+{
+    if (!permutation.empty()) {
+        OPENSSL_cleanse(permutation.data(), permutation.size() * sizeof(size_t));
+        permutation.clear();
+    }
+}
+
+void wipeShuffleHistory(std::vector<ShuffleRound> &history) noexcept
+{
+    for (auto &round : history) {
+        wipePermutation(round.permutation);
+    }
+    history.clear();
+}
+
+// Wipes a local permutation on every exit path, including a throw from
+// shuffle(); a normal move into ShuffleRound leaves this vector empty.
+class ScopedSecureClearPermutation {
+  public:
+    explicit ScopedSecureClearPermutation(std::vector<size_t> &permutation) noexcept
+        : permutation_(permutation)
+    {}
+    ScopedSecureClearPermutation(const ScopedSecureClearPermutation &) = delete;
+    ScopedSecureClearPermutation &operator=(const ScopedSecureClearPermutation &) = delete;
+    ~ScopedSecureClearPermutation() noexcept
+    {
+        wipePermutation(permutation_);
+    }
+
+  private:
+    std::vector<size_t> &permutation_;
+};
 
 BayerGroth::PublicKey jointPublicKey(const BayerGroth::KeyPair &keyPair1,
                                      const BayerGroth::KeyPair &keyPair2)
@@ -99,12 +137,18 @@ TwoPlayerCardShuffle::~TwoPlayerCardShuffle() noexcept
     // KeyPair's destructor already clears sk; this is belt-and-braces in case
     // a member keypair is ever destroyed out from under us.
     secureClear(player1.keyPair.sk, player2.keyPair.sk);
-    // Note: the mt19937_64 states are NOT wiped here. A member destructor
-    // runs after this body, and reseeding a dying rng is pointless -- the
-    // state lives in the object, which is freed by member destruction
-    // regardless. If that ever matters (heap-resident state after free),
-    // the fix is a custom rng member type whose destructor zeroes its
-    // state, not a reseed in this destructor.
+    // The stored permutations are secret shuffle orders: wipe them before
+    // member destruction frees their heap storage.
+    wipeShuffleHistory(deckState.shuffleHistory);
+    // Overwrite each RNG state with a deterministic seed so the last
+    // shuffle's secret permutation is not left in the freed object. catch
+    // (...) keeps this noexcept destructor safe if an implementation's
+    // seed() ever throws.
+    try {
+        player1.rng.seed(0);
+        player2.rng.seed(0);
+    } catch (...) {
+    }
 }
 
 void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
@@ -144,6 +188,7 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
     // replaces both key pairs; any deck encrypted under the previous joint
     // key would be undecryptable, so drop it (and its history) rather than
     // leave stale state behind.
+    wipeShuffleHistory(deckState.shuffleHistory);
     deckState = DeckState{};
     player1.name = player1Name;
     player2.name = player2Name;
@@ -191,7 +236,7 @@ void TwoPlayerCardShuffle::setupDeck()
     }
 
     deckState.encryptedCards = std::move(fresh);
-    deckState.shuffleHistory.clear();
+    wipeShuffleHistory(deckState.shuffleHistory);
     deckState.currentPlayerIndex = 0;
     // A fresh deck has not been shuffled or verified, so revealing must stay
     // locked even if a previous deck was finally verified.
@@ -228,6 +273,7 @@ void TwoPlayerCardShuffle::player1Shuffle()
     reseedFromCSPRNG(player1.rng);
     std::vector<size_t> permutation =
         BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
+    const ScopedSecureClearPermutation permutation_guard(permutation);
 
     // Guarded: the re-encryption randomness is secret exponent material,
     // so it must be wiped on every exit path, not left in the freed vector
@@ -251,7 +297,7 @@ void TwoPlayerCardShuffle::player1Shuffle()
     ShuffleRound round;
     round.playerIndex = 0;
     round.proof = std::move(proof);
-    round.permutation = permutation;
+    round.permutation = std::move(permutation);
     round.inputCards = inputCards;
     round.outputCards = outputCards;
     deckState.shuffleHistory.push_back(std::move(round));
@@ -306,6 +352,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     reseedFromCSPRNG(player2.rng);
     std::vector<size_t> permutation =
         BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
+    const ScopedSecureClearPermutation permutation_guard(permutation);
 
     // shuffleRand is secret exponent material: guard it so a throw from
     // shuffle() (after the draws) wipes it instead of leaving it in the
@@ -324,7 +371,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     ShuffleRound round;
     round.playerIndex = 1;
     round.proof = std::move(proof);
-    round.permutation = permutation;
+    round.permutation = std::move(permutation);
     round.inputCards = shuffleInput;
     round.outputCards = outputCards;
     deckState.shuffleHistory.push_back(std::move(round));
@@ -481,22 +528,18 @@ bool TwoPlayerCardShuffle::revealAllCards()
         return false;
     }
 
-    int failures = 0;
     for (int i = 0; i < DECK_SIZE; ++i) {
         Card card;
         if (!cooperativeReveal(i, card)) {
-            ++failures;
             // A systemic failure (e.g. key mismatch) will not recover for
-            // later positions; stop to avoid repeating the same error.
-            break;
+            // later positions; stop at the first failure.
+            std::cout << std::string(50, '-') << std::endl;
+            std::cout << "WARNING: Reveal stopped at position " << i << std::endl;
+            return false;
         }
     }
     std::cout << std::string(50, '-') << std::endl;
-
-    if (failures > 0) {
-        std::cout << "WARNING: " << failures << " card(s) could not be revealed" << std::endl;
-    }
-    return failures == 0;
+    return true;
 }
 
 bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &keyPair1,

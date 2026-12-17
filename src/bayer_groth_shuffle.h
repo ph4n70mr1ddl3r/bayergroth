@@ -143,9 +143,10 @@ class BayerGrothShuffle {
     // returning a deterministic 0 as if it were random.
     [[nodiscard]] static mpz_class getSecureRandom(const mpz_class &limit) noexcept(false);
     [[nodiscard]] mpz_class generateRandomNumber(const mpz_class &limit) noexcept(false);
-    // Returns a permutation of [0, n). Throws std::invalid_argument when
-    // n exceeds INT_MAX (the result could not index safely downstream)
-    // rather than silently returning an empty vector. For secret
+    // Returns a permutation of [0, n) (empty for n == 0). Throws
+    // std::invalid_argument when n exceeds INT_MAX (the result could not
+    // index safely downstream) rather than silently returning an empty
+    // vector. For secret
     // permutations the caller must seed rng from a CSPRNG immediately
     // before use (long-lived mt19937_64 state is recoverable from its
     // output); fixed seeds are fine only for non-secret permutations.
@@ -155,8 +156,9 @@ class BayerGrothShuffle {
     // Constant-time equality, for comparisons whose outcome could leak a
     // secret (e.g. g^sk == h checks in the card protocol). Public-value
     // comparisons (proof verification) use plain == -- verifyEquations
-    // does. Both overloads fail closed (return false) on null buffers with
-    // nonzero length and on allocation failure; they never throw.
+    // does. Both overloads are noexcept and never throw: the mpz overload
+    // fails closed (returns false) on allocation failure, and the buffer
+    // overload fails closed on a null buffer with nonzero length.
     [[nodiscard]] static bool constantTimeEquals(const mpz_class &a, const mpz_class &b) noexcept;
     [[nodiscard]] static bool constantTimeEquals(const unsigned char *a, size_t a_len,
                                                  const unsigned char *b, size_t b_len) noexcept;

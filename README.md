@@ -83,11 +83,12 @@ Limitations — read before relying on this:
 - Exponentiations use GMP `mpz_powm`, which is not constant-time; the
   constant-time helpers cover comparisons only (`constantTimeEquals(mpz,
   mpz)` and `constantTimeEquals(unsigned char*, size_t, unsigned char*,
-  size_t)`; both fail closed on null buffers with nonzero length and never
-  throw). They are used where a comparison outcome could leak a secret
-  (e.g. `g^sk == h` at reveal); public-value checks (`verify()`,
-  key-compatibility parameter checks) use plain equality. Do not expose
-  secret-key exponentiations to a timing oracle.
+  size_t)`; both are noexcept and never throw, the mpz overload fails
+  closed on allocation failure, and the buffer overload fails closed on
+  null buffers with nonzero length). They are used where a comparison
+  outcome could leak a secret (e.g. `g^sk == h` at reveal); public-value
+  checks (`verify()`, key-compatibility parameter checks) use plain
+  equality. Do not expose secret-key exponentiations to a timing oracle.
 - `BayerGrothShuffle` instances memoize the last validated public key, so an
   instance is not thread-safe for concurrent validation. `shuffle` is
   additionally not thread-safe on a single instance if the same
@@ -201,14 +202,17 @@ note below.)
   method; throws `std::invalid_argument` for `limit ≤ 0`, `limit == 1`
   returns 0)
 - Static helpers: `modExp`, `modAdd`, `modSub`, `modMul`, `modInv`, `modDiv`,
-  `getSecureRandom(limit)`, `generatePermutation(n, rng)` (callers drawing
-  *secret* permutations must seed `rng` from a CSPRNG immediately before
-  use; fixed seeds are fine only for non-secret permutations),
+  `getSecureRandom(limit)`, `generatePermutation(n, rng)` (empty for
+  `n == 0`; callers drawing *secret* permutations must seed `rng` from a
+  CSPRNG immediately before use; fixed seeds are fine only for non-secret
+  permutations),
   `constantTimeEquals(mpz, mpz)` and
   `constantTimeEquals(unsigned char*, size_t, unsigned char*, size_t)`
-  (both fail closed on null buffers with nonzero length; used for
-  secret-derived comparisons such as `g^sk == h` at reveal — public-value
-  checks in `verify()` use plain equality)
+  (both are noexcept and never throw; the mpz overload fails closed on
+  allocation failure, and the buffer overload fails closed on null buffers
+  with nonzero length; used for secret-derived comparisons such as
+  `g^sk == h` at reveal — public-value checks in `verify()` use plain
+  equality)
 - Free helpers: `estimateProofSize(proof)`, `estimateCiphertextSize(ct)`
   (sums of the byte lengths of the components' magnitudes; zero components
   contribute 0 bytes)
@@ -224,7 +228,8 @@ to the internal shuffler) state machine: `initializePlayers(name1, name2)`
 are not initialized) → `setupDeck()` → `player1Shuffle()` →
 `player2VerifyAndShuffle()` → `player1Verify()` (re-callable; requires
 player 2's round to be the latest) → `cooperativeReveal()` /
-`revealAllCards()` (returns `bool`: true iff every position revealed).
+`revealAllCards()` (reveals positions in order, stopping at the first
+failure; returns `bool`: true iff every position was revealed).
 Revealing is refused until `player1Verify()` has succeeded for the current
 deck state; any new shuffle — or a fresh `setupDeck()` — re-locks it.
 Out-of-order calls are rejected: `setupDeck()`/`player1Shuffle()` throw
