@@ -336,12 +336,13 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class &limit)
         return ZERO;
     }
 
+    static constexpr size_t MIN_RANDOM_BYTES = 4;
     size_t limit_bits = mpz_sizeinbase(limit.get_mpz_t(), 2);
     size_t byte_count = (limit_bits + 7) / 8;
     // Small floor so tiny limits still draw from a few bytes (keeps rejection
     // probability negligible) without forcing 32 bytes for e.g. limit=3.
-    if (byte_count < 4)
-        byte_count = 4;
+    if (byte_count < MIN_RANDOM_BYTES)
+        byte_count = MIN_RANDOM_BYTES;
 
     // Compute 256^byte_count = the size of the random range [0, 256^byte_count)
     mpz_class range_pow;
@@ -1323,13 +1324,15 @@ bool BayerGrothShuffle::verify(const PublicKey &pk, const std::vector<Ciphertext
     // The seen-vector allocation is inside a try block like the hashing and
     // equation checks below: verify() is noexcept, so an allocation failure
     // here must fail closed (return false), not terminate.
+    // Use std::vector<char> instead of std::vector<bool> to avoid
+    // proxy-reference pitfalls and ensure well-defined element access.
     try {
-        std::vector<bool> seen(n, false);
+        std::vector<char> seen(n, 0);
         for (size_t p : permutation) {
             if (p >= n || seen[p]) {
                 return false;
             }
-            seen[p] = true;
+            seen[p] = 1;
         }
     } catch (...) {
         return false;
