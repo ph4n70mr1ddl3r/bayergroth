@@ -438,7 +438,8 @@ KeyPair BayerGrothShuffle::generateKeyPair()
     int prime_attempts = 0;
     bool found_safe_prime = false;
 
-    while (!found_safe_prime && prime_attempts < 10000) {
+    constexpr int MAX_PRIME_ATTEMPTS = 10000;
+    while (!found_safe_prime && prime_attempts < MAX_PRIME_ATTEMPTS) {
         mpz_urandomb(q.get_mpz_t(), randState.state, q_bits);
         // Force the top bit so q has exactly q_bits bits (and p exactly
         // p_bits); without it mpz_nextprime yields short primes and the
