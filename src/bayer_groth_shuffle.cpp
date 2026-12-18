@@ -19,8 +19,15 @@ namespace {
 static const mpz_class ZERO(0);
 static const mpz_class ONE(1);
 static const mpz_class TWO(2);
+// Constants for key generation and validation.
+// All constants are declared at namespace scope for visibility in tests and documentation.
+// They are in the anonymous namespace to avoid ODR violations.
+
+// Number of Miller-Rabin iterations for safe-prime validation (100 rounds = strong guarantee).
 static constexpr int PRIME_ITERATIONS = 100;
+// Fewer iterations during key generation (40 rounds = sufficient for generating candidates).
 static constexpr int KEYGEN_PRIME_ITERATIONS = 40;
+
 // Minimum size for any externally supplied public key. The constructor
 // enforces 256..4096 bits for generated keys, but isValidPublicKey() is the
 // only check on keys handed to encrypt/decrypt/reEncrypt/shuffle/verify, and
@@ -35,8 +42,25 @@ static constexpr size_t MIN_PUBLIC_KEY_BITS = 256;
 // no honestly generated key is affected; the cap only bounds the cost of
 // validating adversarial input.
 static constexpr size_t MAX_PUBLIC_KEY_BITS = 16384;
+// Maximum number of ciphertexts in a single shuffle: bounds memory/time on adversarial input.
 static constexpr size_t MAX_SHUFFLE_SIZE = 1000;
+// Maximum prime-generation attempts to avoid infinite loop on improbable failures.
+static constexpr int MAX_PRIME_ATTEMPTS = 10000;
+// Maximum generator-search attempts (each draw is unbiased and in the subgroup).
+static constexpr int MAX_GENERATOR_ATTEMPTS = 1000;
+
+// Domain-separated protocol identifier for Fiat-Shamir transcript hashing.
+// Fixed string ensures cross-implementation compatibility.
 static constexpr char PROTOCOL_ID[] = "BayerGroth2012-Shuffle-v1";
+
+// Number of output bytes used as the Fiat-Shamir challenge: SHA-512 produces a
+// 64-byte digest, which is then reduced mod q. This matches the transcript layout
+// pinned by the known-answer tests.
+static constexpr unsigned int TRUNCATED_HASH_LEN = 64;
+
+// Minimum number of bytes drawn for getSecureRandom(): small limits still
+// draw from a few bytes so rejection probability stays negligible.
+static constexpr size_t MIN_RANDOM_BYTES = 4;
 
 // Fixed 8-byte big-endian length framing for the Fiat-Shamir transcript.
 // Using sizeof(size_t) would make the challenge platform-dependent (4-byte
@@ -336,7 +360,6 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class &limit)
         return ZERO;
     }
 
-    static constexpr size_t MIN_RANDOM_BYTES = 4;
     size_t limit_bits = mpz_sizeinbase(limit.get_mpz_t(), 2);
     size_t byte_count = (limit_bits + 7) / 8;
     // Small floor so tiny limits still draw from a few bytes (keeps rejection
@@ -438,7 +461,6 @@ KeyPair BayerGrothShuffle::generateKeyPair()
     int prime_attempts = 0;
     bool found_safe_prime = false;
 
-    constexpr int MAX_PRIME_ATTEMPTS = 10000;
     while (!found_safe_prime && prime_attempts < MAX_PRIME_ATTEMPTS) {
         mpz_urandomb(q.get_mpz_t(), randState.state, q_bits);
         // Force the top bit so q has exactly q_bits bits (and p exactly
@@ -484,7 +506,6 @@ KeyPair BayerGrothShuffle::generateKeyPair()
 
     mpz_class g_candidate;
     mpz_class g_power;
-    constexpr int MAX_GENERATOR_ATTEMPTS = 1000;
     int attempts = 0;
     bool found_generator = false;
 

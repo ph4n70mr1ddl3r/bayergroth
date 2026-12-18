@@ -264,7 +264,9 @@ void TwoPlayerCardShuffle::player1Shuffle()
         throw std::runtime_error("Cannot shuffle: deck not initialized (call setupDeck first)");
     }
     if (deckState.currentPlayerIndex != 0) {
-        throw std::runtime_error("Player 1 shuffle out of order (player 2 must act first)");
+        // currentPlayerIndex == 1 means player 2's turn; player 1 must wait for
+        // player 2 to verify and shuffle before shuffling again.
+        throw std::runtime_error("Player 1 shuffle out of order: not player 1's turn");
     }
     std::cout << "\n=== " << player1.name << "'s Shuffle ===" << std::endl;
 
@@ -321,7 +323,8 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
         return false;
     }
     if (deckState.currentPlayerIndex != 1) {
-        std::cout << "ERROR: Out of order (player 1 must shuffle first)!" << std::endl;
+        std::cout << "ERROR: Out of order - not player 2's turn (player 1 must shuffle first)"
+                  << std::endl;
         return false;
     }
 
@@ -395,7 +398,8 @@ bool TwoPlayerCardShuffle::player1Verify()
     // own shuffle must not "verify" player 1's round as player 2's.
     if (deckState.shuffleHistory.empty() || deckState.shuffleHistory.back().playerIndex != 1 ||
         deckState.currentPlayerIndex != 0) {
-        std::cout << "ERROR: No player 2 shuffle to verify (out of order)!" << std::endl;
+        std::cout << "ERROR: No player 2 shuffle available for verification (out of order)!"
+                  << std::endl;
         return false;
     }
 
