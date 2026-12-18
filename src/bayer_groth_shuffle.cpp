@@ -856,7 +856,6 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
         throw std::runtime_error("Failed to finalize EVP digest");
     }
 
-    static constexpr unsigned int TRUNCATED_HASH_LEN = 64;
     if (hash_len < TRUNCATED_HASH_LEN) {
         throw std::runtime_error("Hash output too short for secure challenge");
     }
