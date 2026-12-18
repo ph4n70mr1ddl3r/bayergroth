@@ -284,20 +284,19 @@ void TwoPlayerCardShuffle::player1Shuffle()
         reencryptionRand.push_back(shuffler.generateRandomNumber(player1.keyPair.pk.q));
     }
 
-    const std::vector<BayerGroth::Ciphertext> inputCards = deckState.encryptedCards;
     BayerGroth::ShuffleProof proof;
     // Shuffle into a local output first (as player2VerifyAndShuffle does):
     // assigning straight into deckState.encryptedCards would leave the live
     // deck replaced with no recorded round if the history push_back throws.
     std::vector<BayerGroth::Ciphertext> outputCards =
-        shuffler.shuffle(jointPublicKey(player1.keyPair, player2.keyPair), inputCards,
+        shuffler.shuffle(jointPublicKey(player1.keyPair, player2.keyPair), deckState.encryptedCards,
                          reencryptionRand, permutation, proof);
 
     ShuffleRound round;
     round.playerIndex = 0;
     round.proof = std::move(proof);
     round.permutation = std::move(permutation);
-    round.inputCards = inputCards;
+    round.inputCards = deckState.encryptedCards;
     round.outputCards = outputCards;
     deckState.shuffleHistory.push_back(std::move(round));
 
@@ -346,8 +345,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     // re-encryption step would be redundant and would create an unproven gap
     // where a malicious player could substitute a different deck.
     std::cout << "Shuffling deck..." << std::endl;
-    const std::vector<BayerGroth::Ciphertext> shuffleInput = deckState.encryptedCards;
-    const size_t n = shuffleInput.size();
+    const size_t n = deckState.encryptedCards.size();
     reseedFromCSPRNG(player2.rng);
     std::vector<size_t> permutation =
         BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
@@ -365,13 +363,13 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
 
     BayerGroth::ShuffleProof proof;
     std::vector<BayerGroth::Ciphertext> outputCards =
-        shuffler.shuffle(joint, shuffleInput, shuffleRand, permutation, proof);
+        shuffler.shuffle(joint, deckState.encryptedCards, shuffleRand, permutation, proof);
 
     ShuffleRound round;
     round.playerIndex = 1;
     round.proof = std::move(proof);
     round.permutation = std::move(permutation);
-    round.inputCards = shuffleInput;
+    round.inputCards = deckState.encryptedCards;
     round.outputCards = outputCards;
     deckState.shuffleHistory.push_back(std::move(round));
 
