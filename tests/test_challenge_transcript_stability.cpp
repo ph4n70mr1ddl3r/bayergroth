@@ -60,6 +60,18 @@ int main()
                     "challenge binds the permutation claim");
     }
     {
+        auto tampered_input = input;
+        tampered_input[0].a = tampered_input[0].a + mpz_class(1);
+        ok &= check(shuffler.computeChallenge(pk, tampered_input, output, permutation, proof) != c1,
+                    "challenge binds input ciphertexts");
+    }
+    {
+        PublicKey tampered_pk = pk;
+        tampered_pk.g = tampered_pk.g + mpz_class(1);
+        ok &= check(shuffler.computeChallenge(tampered_pk, input, output, permutation, proof) != c1,
+                    "challenge binds public key parameters");
+    }
+    {
         auto tampered_output = output;
         tampered_output[0].a = tampered_output[0].a + mpz_class(1);
         ok &= check(shuffler.computeChallenge(pk, input, tampered_output, permutation, proof) != c1,

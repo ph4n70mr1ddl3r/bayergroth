@@ -6,6 +6,14 @@
 #include <openssl/rand.h>
 #include <stdexcept>
 
+namespace {
+[[noreturn]] void wipeAndThrow(unsigned char *buffer, size_t size, const char *message)
+{
+    OPENSSL_cleanse(buffer, size);
+    throw std::runtime_error(message);
+}
+} // namespace
+
 void getRandomBytesFromDevice(unsigned char *buffer, size_t size)
 {
     if (size == 0)
@@ -38,16 +46,20 @@ void getRandomBytesFromDevice(unsigned char *buffer, size_t size)
 
     // Fallback: read any still-missing tail from /dev/urandom. fread() may
     // return short reads, so loop until the buffer is full.
+    // On any failure below, scrub the whole requested buffer (not just the
+    // prefix known to be written): the failed RAND_bytes call may itself have
+    // modified bytes, and the caller must not retain a partial random draw
+    // after an exception.
     FILE *f = fopen("/dev/urandom", "rb");
     if (!f) {
-        throw std::runtime_error("Failed to open /dev/urandom and OpenSSL RAND_bytes failed");
+        wipeAndThrow(buffer, size, "Failed to open /dev/urandom and OpenSSL RAND_bytes failed");
     }
     size_t got = 0;
     while (got < remaining) {
         const size_t n = fread(ptr + got, 1, remaining - got, f);
         if (n == 0) {
             fclose(f);
-            throw std::runtime_error("Failed to read sufficient random bytes from /dev/urandom");
+            wipeAndThrow(buffer, size, "Failed to read sufficient random bytes from /dev/urandom");
         }
         got += n;
     }
@@ -57,17 +69,9 @@ void getRandomBytesFromDevice(unsigned char *buffer, size_t size)
 std::vector<unsigned char> getRandomBytesFromDevice(size_t size)
 {
     std::vector<unsigned char> buffer(size);
-    try {
-        getRandomBytesFromDevice(buffer.data(), size);
-    } catch (...) {
-        // A failed draw (e.g. RAND_bytes and the /dev/urandom fallback both
-        // fail after writing a partial prefix) would otherwise leave those
-        // CSPRNG bytes in the freed vector storage. Wipe before propagating.
-        if (!buffer.empty()) {
-            OPENSSL_cleanse(buffer.data(), buffer.size());
-        }
-        throw;
-    }
+    // The buffer overload wipes its target before throwing on failure, so a
+    // partial draw cannot survive in the vector's storage either.
+    getRandomBytesFromDevice(buffer.data(), size);
     return buffer;
 }
 

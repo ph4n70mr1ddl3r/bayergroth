@@ -695,7 +695,9 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
             max_bytes = 32;
 
         std::vector<unsigned char> a_padded(max_bytes, 0);
+        const ScopedSecureClearBytes a_padded_guard(a_padded);
         std::vector<unsigned char> b_padded(max_bytes, 0);
+        const ScopedSecureClearBytes b_padded_guard(b_padded);
 
         size_t a_exported = 0, b_exported = 0;
         // Both operands use the same explicit big-endian byte order, so
@@ -720,9 +722,9 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
         const int b_sgn = mpz_sgn(b.get_mpz_t());
         result |= static_cast<unsigned char>((a_sgn - b_sgn) != 0);
 
-        OPENSSL_cleanse(a_padded.data(), max_bytes);
-        OPENSSL_cleanse(b_padded.data(), max_bytes);
-
+        // The guards wipe the exported secret-derived bytes on every exit
+        // path, including a bad_alloc from the second vector's allocation
+        // (which the explicit cleanse this replaced did not cover).
         return result == 0;
     } catch (...) {
         return false;

@@ -187,10 +187,12 @@ note below.)
   points accept any valid externally supplied key; `securityParam` only
   sizes keys this instance generates.
 - `shuffle(pk, input, randomness, permutation, proof)` → output ciphertexts;
-  `randomness` entries take values in `[0, q)`; requires `1 ≤ n ≤ 1000`
-  (throws `std::invalid_argument` outside — `verify()` instead returns
-  `false` for empty/oversized inputs, mirroring the cap). Fills `proof`
-  (which does not contain the permutation).
+  `randomness` entries take values in `[0, q)`, every input `a` component
+  must be in the order-`q` subgroup (input `b` components only need
+  `[1, p)`), `permutation` must be a bijection of `[0, n)`, and
+  `1 ≤ n ≤ 1000`; any violation throws `std::invalid_argument` (`verify()`
+  instead returns `false` for empty/oversized or malformed inputs, mirroring
+  the cap). Fills `proof` (which does not contain the permutation).
 - `verify(pk, input, output, permutation, proof)` → `bool`
 - `computeChallenge(pk, input, output, permutation, proof)` → Fiat-Shamir
   challenge. Raw transcript hash: requires only `q > 1` and performs no
@@ -228,9 +230,10 @@ to the internal shuffler) state machine: `initializePlayers(name1, name2)`
 (mandatory step 0 — `setupDeck()` throws `std::runtime_error` if players
 are not initialized) → `setupDeck()` → `player1Shuffle()` →
 `player2VerifyAndShuffle()` → `player1Verify()` (re-callable; requires
-player 2's round to be the latest) → `cooperativeReveal()` /
-`revealAllCards()` (reveals positions in order, stopping at the first
-failure; returns `bool`: true iff every position was revealed).
+player 2's round to be the latest) → `cooperativeReveal(position, card)`
+(reveals one position, returning `bool`) / `revealAllCards()` (reveals all
+positions in order, stopping at the first failure; returns `bool`: true iff
+every position was revealed).
 Revealing is refused until `player1Verify()` has succeeded for the current
 deck state; any new shuffle — or a fresh `setupDeck()` — re-locks it.
 Once player 2 has shuffled, `player1Shuffle()` also refuses to start another

@@ -32,6 +32,15 @@ int main()
         ok &= check(!threw, "nullptr buffer with size 0 is a no-op");
     }
 
+    // Size 0 with a valid non-null buffer must leave it untouched.
+    {
+        std::vector<unsigned char> untouched(8, 0xAA);
+        getRandomBytesFromDevice(untouched.data(), 0);
+        ok &= check(std::all_of(untouched.begin(), untouched.end(),
+                                [](unsigned char b) { return b == 0xAA; }),
+                    "a non-null buffer with size 0 is left unchanged");
+    }
+
     // A valid buffer is still filled: 32 requested bytes must not survive
     // as the sentinel pattern they were pre-filled with.
     {
