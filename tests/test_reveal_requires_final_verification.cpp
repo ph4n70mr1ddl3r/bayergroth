@@ -32,6 +32,7 @@ int main()
         Card card;
         ok &= check(!proto.cooperativeReveal(0, card),
                     "cooperativeReveal refuses before final verification");
+        ok &= check(!proto.revealAllCards(), "revealAllCards refuses before final verification");
     }
 
     // After a successful final verification the same reveal succeeds, and a

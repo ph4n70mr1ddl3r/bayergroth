@@ -29,6 +29,8 @@ struct Card {
     [[nodiscard]] std::string toString() const;
     [[nodiscard]] int toInt() const noexcept;
     [[nodiscard]] bool isValid() const noexcept;
+    // Maps value in [0, DECK_SIZE) to a valid card; throws
+    // std::invalid_argument outside that range.
     [[nodiscard]] static Card fromInt(int value);
 };
 

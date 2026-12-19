@@ -680,9 +680,9 @@ mpz_class BayerGrothShuffle::decrypt(const PublicKey &pk, const mpz_class &sk,
 bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &b) noexcept
 {
     // The padded buffers below are heap allocations, and this function is
-    // noexcept (verify() relies on that). Fail closed on bad_alloc instead
-    // of terminating: reporting "not equal" is always the safe answer for
-    // a comparison that could not run.
+    // noexcept (the card protocol's key-match checks rely on that). Fail
+    // closed on bad_alloc instead of terminating: reporting "not equal" is
+    // always the safe answer for a comparison that could not run.
     try {
         size_t a_size = mpz_sizeinbase(a.get_mpz_t(), 2);
         size_t b_size = mpz_sizeinbase(b.get_mpz_t(), 2);
@@ -934,11 +934,13 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
 
     for (size_t i = 0; i < n; ++i) {
         mpz_class term = modMul(inputRand[permutation[i]], challenge, pk.q);
+        const ScopedSecureClear term_guard(term);
         proof.z1[i] = modAdd(outputRand[i], term, pk.q);
     }
 
     for (size_t i = 0; i < n; ++i) {
         mpz_class term = modMul(row_sum[i], challenge, pk.q);
+        const ScopedSecureClear term_guard(term);
         proof.z2[i] = modAdd(inputRand[i], term, pk.q);
     }
 
@@ -952,7 +954,9 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
 
     for (size_t i = 0; i < n; ++i) {
         mpz_class term_row = modMul(row_sum[i], challenge, pk.q);
+        const ScopedSecureClear term_row_guard(term_row);
         mpz_class term_col = modMul(col_sum[i], challenge, pk.q);
+        const ScopedSecureClear term_col_guard(term_col);
 
         proof.z5[i] = term_row;
         proof.z6[i] = term_col;

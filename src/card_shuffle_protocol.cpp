@@ -90,9 +90,10 @@ class CSPRNGSeedSequence {
 
 // (Re)seeds an mt19937_64 from the OS CSPRNG. The card protocol's
 // permutations are secrets, and mt19937_64 output is predictable from its
-// state (624 outputs recover it), so a long-lived RNG seeded once at
-// construction would eventually leak later shuffles. Reseeding before
-// every shuffle bounds the exposure to a single permutation. The drawn
+// state (312 64-bit outputs, or 624 32-bit words, recover it), so a
+// long-lived RNG seeded once at construction would eventually leak later
+// shuffles. Reseeding before every shuffle bounds the exposure to a single
+// permutation. The drawn
 // bytes are wiped immediately after seeding, and the expansion sequence
 // wipes its own state too, so neither copy survives a throw.
 void reseedFromCSPRNG(std::mt19937_64 &rng)
@@ -233,7 +234,7 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
     // verifyKeyCompatibility() remains the backstop.
     mpz_class sk2_candidate;
     // Guard the candidate from birth: it becomes player 2's secret key, so
-    // the copy that stays behind after the move into keyPair2.sk must be
+    // the copy that stays behind after copying it into keyPair2.sk must be
     // wiped on every exit path (including a throw from generateRandomNumber
     // on a later iteration -- assignment happens before the re-draw).
     const ScopedSecureClear sk2_guard(sk2_candidate);

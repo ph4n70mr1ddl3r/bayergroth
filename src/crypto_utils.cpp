@@ -57,7 +57,17 @@ void getRandomBytesFromDevice(unsigned char *buffer, size_t size)
 std::vector<unsigned char> getRandomBytesFromDevice(size_t size)
 {
     std::vector<unsigned char> buffer(size);
-    getRandomBytesFromDevice(buffer.data(), size);
+    try {
+        getRandomBytesFromDevice(buffer.data(), size);
+    } catch (...) {
+        // A failed draw (e.g. RAND_bytes and the /dev/urandom fallback both
+        // fail after writing a partial prefix) would otherwise leave those
+        // CSPRNG bytes in the freed vector storage. Wipe before propagating.
+        if (!buffer.empty()) {
+            OPENSSL_cleanse(buffer.data(), buffer.size());
+        }
+        throw;
+    }
     return buffer;
 }
 
