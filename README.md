@@ -74,12 +74,15 @@ Limitations — read before relying on this:
   commitments `A`/`B`/`D`, and `t`/`u`/`d`. Ciphertext `b` components are
   only range-checked (`[1, p)`), because `b = m·h^r` inherits the message's
   coset and messages are not subgroup-restricted. `D` entries are bound to
-  `A·B` entrywise, so they carry no prover-free choice. Public keys whose
-  `p` is below 256 bits are likewise rejected, however well formed: the
-  floor mirrors the constructor minimum for generated keys (larger keys
-  remain acceptable to any instance). Keys with `p` above 16384 bits are
-  also rejected, so validation cost stays bounded against adversarial keys;
-  honestly generated keys (at most 4096 bits) are unaffected.
+  `A·B` entrywise, so they carry no prover-free choice. Public keys are
+  also rejected when the bit length of `p` lies outside the inclusive range
+  `[256, 16384]`: the lower bound mirrors the constructor minimum for
+  generated keys (preventing a toy group with a trivial discrete logarithm
+  from being substituted for a generated key), and the upper bound keeps
+  validation cost bounded against adversarial keys. Any key with `p` within
+  that range is accepted by any instance regardless of its `securityParam`
+  (which only sizes generated keys); honestly generated keys (256..4096
+  bits) are unaffected.
 - Exponentiations use GMP `mpz_powm`, which is not constant-time; the
   constant-time helpers cover comparisons only (`constantTimeEquals(mpz,
   mpz)` and `constantTimeEquals(unsigned char*, size_t, unsigned char*,
@@ -167,13 +170,14 @@ public prime search is seeded once from 64 CSPRNG bytes).
 `generateKeyPair()` produces a safe prime `p = 2q + 1` of exactly
 `securityParam` bits (`q` has `securityParam - 1` bits); the generator
 satisfies `g = e² mod p` for a uniform `e ∈ [2, q+1]`, so it always lies in
-the order-`q` subgroup. Externally supplied public keys with `p` below 256
-bits or above 16384 bits are rejected by the key-validating entry points
-(`encrypt`/`decrypt`/`reEncrypt`/`shuffle` throw, `verify` returns false);
-other larger keys remain accepted regardless of the instance's parameter.
-(`computeChallenge` is the exception: it is a raw transcript hash that
-deliberately performs no key-size validation, only `q > 1` — see its API
-note below.)
+the order-`q` subgroup. Externally supplied public keys whose `p` has a
+bit length outside the inclusive range `[256, 16384]` are rejected by the
+key-validating entry points (`encrypt`/`decrypt`/`reEncrypt`/`shuffle`
+throw, `verify` returns false). Keys with `p` inside that range are accepted
+regardless of the instance's `securityParam` (which only sizes generated
+keys). (`computeChallenge` is the exception: it is a raw transcript hash
+that deliberately performs no key-size validation, only `q > 1` — see its
+API note below.)
 
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
   `h = g^sk`; returned by value — `KeyPair` is move-only, so callers move

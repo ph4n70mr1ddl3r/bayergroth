@@ -93,9 +93,9 @@ class CSPRNGSeedSequence {
 // state (312 64-bit outputs, or 624 32-bit words, recover it), so a
 // long-lived RNG seeded once at construction would eventually leak later
 // shuffles. Reseeding before every shuffle bounds the exposure to a single
-// permutation. The drawn
-// bytes are wiped immediately after seeding, and the expansion sequence
-// wipes its own state too, so neither copy survives a throw.
+// permutation. The drawn bytes are wiped immediately after seeding, and the
+// expansion sequence wipes its own state too, so neither copy survives a
+// throw.
 void reseedFromCSPRNG(std::mt19937_64 &rng)
 {
     static constexpr size_t SEED_BYTES = 32;
@@ -106,6 +106,37 @@ void reseedFromCSPRNG(std::mt19937_64 &rng)
     CSPRNGSeedSequence seed_seq(seed_bytes.data());
     rng.seed(seed_seq);
 }
+
+// Overwrites the engine's entire fixed-size state array with a deterministic
+// seed, erasing any MT outputs that encoded a drawn secret permutation.
+// seed(value) allocates nothing; the catch keeps callers that promise
+// noexcept (destructors) safe even if an implementation ever throws.
+void wipeRngState(std::mt19937_64 &rng) noexcept
+{
+    try {
+        rng.seed();
+    } catch (...) {
+    }
+}
+
+// Scope guard that wipes an mt19937_64 as soon as its enclosing block exits,
+// so the secret permutation's encoding does not stay resident during the
+// rest of the shuffle (or on an exception path). The engine is reseeded from
+// the CSPRNG before each draw, so it is never reused after being wiped.
+class ScopedRngWipe {
+  public:
+    explicit ScopedRngWipe(std::mt19937_64 &rng) noexcept : rng_(rng)
+    {}
+    ScopedRngWipe(const ScopedRngWipe &) = delete;
+    ScopedRngWipe &operator=(const ScopedRngWipe &) = delete;
+    ~ScopedRngWipe() noexcept
+    {
+        wipeRngState(rng_);
+    }
+
+  private:
+    std::mt19937_64 &rng_;
+};
 
 // The permutations are secret (revealing one reveals the shuffle order), so
 // wipe their storage before clearing/freeing the vector instead of leaving
@@ -126,10 +157,8 @@ void wipeShuffleHistory(std::vector<ShuffleRound> &history) noexcept
     history.clear();
 }
 
-// Wipes a local permutation on every exit path of the caller (including a
-// throw); the shared ScopedSecureClearPermutation guard in crypto_utils.h
-// handles that for both protocol files.
-
+// Joint public key for two-player encryption: same p/q/g (compatibility was
+// checked at initialization) with h = h1 * h2 mod p.
 BayerGroth::PublicKey jointPublicKey(const BayerGroth::KeyPair &keyPair1,
                                      const BayerGroth::KeyPair &keyPair2)
 {
@@ -206,14 +235,11 @@ TwoPlayerCardShuffle::~TwoPlayerCardShuffle() noexcept
     // The stored permutations are secret shuffle orders: wipe them before
     // member destruction frees their heap storage.
     wipeShuffleHistory(deckState.shuffleHistory);
-    // Re-seed both players' RNG from the OS CSPRNG so the last shuffle's
-    // secret permutation is not left in the freed object. catch (...) keeps
-    // this noexcept destructor safe if an implementation's seed() ever throws.
-    try {
-        reseedFromCSPRNG(player1.rng);
-        reseedFromCSPRNG(player2.rng);
-    } catch (...) {
-    }
+    // Belt-and-braces overwrite of both engine states (each draw already
+    // wipes its RNG via ScopedRngWipe): the last permutation's MT encoding
+    // must not remain in the freed object on any exit path.
+    wipeRngState(player1.rng);
+    wipeRngState(player2.rng);
 }
 
 void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
@@ -354,9 +380,14 @@ void TwoPlayerCardShuffle::player1Shuffle()
     std::cout << "\n=== " << player1.name << "'s Shuffle ===" << std::endl;
 
     const size_t n = deckState.encryptedCards.size();
-    reseedFromCSPRNG(player1.rng);
-    std::vector<size_t> permutation =
-        BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
+    std::vector<size_t> permutation;
+    {
+        // Wipe the MT state immediately after the draw (and if it throws), so
+        // the secret permutation's state encoding does not outlive this block.
+        const ScopedRngWipe rng_guard(player1.rng);
+        reseedFromCSPRNG(player1.rng);
+        permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
+    }
     const ScopedSecureClearPermutation permutation_guard(permutation);
 
     // Guarded: the re-encryption randomness is secret exponent material,
@@ -446,9 +477,14 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     // where a malicious player could substitute a different deck.
     std::cout << "Shuffling deck..." << std::endl;
     const size_t n = deckState.encryptedCards.size();
-    reseedFromCSPRNG(player2.rng);
-    std::vector<size_t> permutation =
-        BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
+    std::vector<size_t> permutation;
+    {
+        // Wipe the MT state immediately after the draw (and if it throws), so
+        // the secret permutation's state encoding does not outlive this block.
+        const ScopedRngWipe rng_guard(player2.rng);
+        reseedFromCSPRNG(player2.rng);
+        permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
+    }
     const ScopedSecureClearPermutation permutation_guard(permutation);
 
     // shuffleRand is secret exponent material: guard it so a throw from
@@ -588,9 +624,11 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
              joint.p.get_mpz_t());
 
     // Non-const: secureClear() below must be able to zero it (there is
-    // intentionally no const overload).
-    mpz_class combined_share = shuffler.modMul(share1, share2, joint.p);
+    // intentionally no const overload). Guarded from birth (before the
+    // assignment) so every exit path wipes it.
+    mpz_class combined_share;
     const ScopedSecureClear combined_share_guard(combined_share);
+    combined_share = shuffler.modMul(share1, share2, joint.p);
 
     std::cout << "Combining shares to reveal card..." << std::endl;
 
@@ -608,8 +646,9 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     // Guarded from birth: the plaintext is sensitive, so every exit path
     // (including a throw from Card::fromInt below) wipes it instead of
     // leaving it in the freed heap buffer.
-    mpz_class plaintext = shuffler.modMul(ct.b, m_inv, joint.p);
+    mpz_class plaintext;
     const ScopedSecureClear plaintext_guard(plaintext);
+    plaintext = shuffler.modMul(ct.b, m_inv, joint.p);
 
     // Clear shares as soon as they are consumed.
     secureClear(share1, share2, combined_share, m_inv);

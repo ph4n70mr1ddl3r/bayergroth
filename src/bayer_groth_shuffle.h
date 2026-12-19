@@ -69,12 +69,14 @@ struct ShuffleProof {
 class BayerGrothShuffle {
   public:
     // securityParam (256..4096) sizes generated keys. Externally supplied
-    // public keys are likewise rejected when p has fewer than 256 bits (so a
-    // toy group with a trivial discrete logarithm cannot be substituted for
-    // a generated key) or more than 16384 bits (so validation cost stays
-    // bounded); larger keys within the cap remain accepted regardless of
-    // this instance's parameter. Keys with h == g are likewise rejected:
-    // that is sk == 1, whose value is publicly derivable.
+    // public keys are rejected when the bit length of p is outside the
+    // inclusive range [256, 16384]: the lower bound stops a toy group with a
+    // trivial discrete logarithm from being substituted for a generated key,
+    // and the upper bound keeps validation cost bounded against adversarial
+    // keys. Any key with p in that range is accepted regardless of this
+    // instance's parameter (which only sizes generated keys). Keys with
+    // h == g are rejected: that is sk == 1, whose value is publicly
+    // derivable.
     explicit BayerGrothShuffle(int securityParam = 256);
     ~BayerGrothShuffle() noexcept;
 
@@ -176,13 +178,15 @@ class BayerGrothShuffle {
   private:
     int securityParam;
 
-    // Memoized result of the last isValidPublicKey() call. Validation costs
-    // two 100-round Miller-Rabin tests plus several exponentiations, and hot
-    // paths (encrypting a deck, verifying proofs) repeat it for the same key
-    // dozens of times. The cache holds at most one key; a different key
-    // simply revalidates and replaces it. mutable because verify() is const.
-    // Not thread-safe: sharing one instance across threads for concurrent
-    // validation races on the cache (per-instance use remains the contract).
+    // Memoized result of the last isValidPublicKey() call that succeeded.
+    // Validation costs two 100-round Miller-Rabin tests plus several
+    // exponentiations, and hot paths (encrypting a deck, verifying proofs)
+    // repeat it for the same key dozens of times. The cache holds at most
+    // one valid key: a different valid key is revalidated and replaces it,
+    // while an invalid key is rejected without disturbing the cached valid
+    // key. mutable because verify() is const. Not thread-safe: sharing one
+    // instance across threads for concurrent validation races on the cache
+    // (per-instance use remains the contract).
     mutable bool hasValidatedKey = false;
     mutable PublicKey validatedKey;
     [[nodiscard]] bool isValidPublicKeyCached(const PublicKey &pk) const noexcept;

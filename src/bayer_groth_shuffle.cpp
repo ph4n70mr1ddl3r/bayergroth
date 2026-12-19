@@ -538,7 +538,14 @@ KeyPair BayerGrothShuffle::generateKeyPair()
     // e = q+1 = p - q, a negligible 2/q weight on a single group
     // element.)
     while (attempts < MAX_GENERATOR_ATTEMPTS) {
-        const mpz_class exponent = getSecureRandom(keyPair.pk.q) + TWO;
+        // Draw the generator exponent as guarded secret material from birth:
+        // even though only e^2 mod p becomes public, the random draw itself
+        // is wiped on every exit path (including a throw from getSecureRandom
+        // on a later attempt or from the powms below).
+        mpz_class exponent;
+        const ScopedSecureClear exponent_guard(exponent);
+        exponent = getSecureRandom(keyPair.pk.q);
+        exponent += TWO;
         mpz_powm(g_candidate.get_mpz_t(), exponent.get_mpz_t(), TWO.get_mpz_t(),
                  keyPair.pk.p.get_mpz_t());
 
@@ -602,8 +609,9 @@ Ciphertext BayerGrothShuffle::encrypt(const PublicKey &pk, const mpz_class &mess
     // r is the encryption randomness: guard it from the first draw so it
     // is wiped on every exit path, including a throw from the powms below
     // (ct.a/ct.b are public outputs and stay).
-    mpz_class r = getRandomExponent(pk.q);
+    mpz_class r;
     const ScopedSecureClear r_guard(r);
+    r = getRandomExponent(pk.q);
 
     Ciphertext ct;
     mpz_powm(ct.a.get_mpz_t(), pk.g.get_mpz_t(), r.get_mpz_t(), pk.p.get_mpz_t());
@@ -935,14 +943,16 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
     }
 
     for (size_t i = 0; i < n; ++i) {
-        mpz_class term = modMul(inputRand[permutation[i]], challenge, pk.q);
+        mpz_class term;
         const ScopedSecureClear term_guard(term);
+        term = modMul(inputRand[permutation[i]], challenge, pk.q);
         proof.z1[i] = modAdd(outputRand[i], term, pk.q);
     }
 
     for (size_t i = 0; i < n; ++i) {
-        mpz_class term = modMul(row_sum[i], challenge, pk.q);
+        mpz_class term;
         const ScopedSecureClear term_guard(term);
+        term = modMul(row_sum[i], challenge, pk.q);
         proof.z2[i] = modAdd(inputRand[i], term, pk.q);
     }
 
@@ -955,10 +965,12 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
     }
 
     for (size_t i = 0; i < n; ++i) {
-        mpz_class term_row = modMul(row_sum[i], challenge, pk.q);
+        mpz_class term_row;
         const ScopedSecureClear term_row_guard(term_row);
-        mpz_class term_col = modMul(col_sum[i], challenge, pk.q);
+        mpz_class term_col;
         const ScopedSecureClear term_col_guard(term_col);
+        term_row = modMul(row_sum[i], challenge, pk.q);
+        term_col = modMul(col_sum[i], challenge, pk.q);
 
         proof.z5[i] = term_row;
         proof.z6[i] = term_col;
@@ -966,7 +978,7 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
         proof.z8[i] = term_row;
     }
 
-    mpz_class sum_all_s = ZERO;
+    mpz_class sum_all_s;
     const ScopedSecureClear sum_all_s_guard(sum_all_s);
     for (size_t i = 0; i < n; ++i) {
         sum_all_s += row_sum[i];
@@ -978,8 +990,9 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
     // product total. In the honest protocol SA == SB so both totals coincide,
     // but they remain distinct proof fields so verifyEquations checks each
     // side independently against its own commitment product.
-    mpz_class sum_s_c = modMul(sum_all_s, challenge, pk.q);
+    mpz_class sum_s_c;
     const ScopedSecureClear sum_s_c_guard(sum_s_c);
+    sum_s_c = modMul(sum_all_s, challenge, pk.q);
     proof.z9 = sum_s_c;
     proof.z10 = sum_s_c;
 
@@ -1061,8 +1074,9 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
         // exponentiation by their sum, which is exactly the exponent the
         // verifier reconstructs in verifyEquations.
         const size_t src = permutation[i];
-        mpz_class total_rand = modAdd(randomness[src], outputRand[i], pk.q);
+        mpz_class total_rand;
         const ScopedSecureClear total_rand_guard(total_rand);
+        total_rand = modAdd(randomness[src], outputRand[i], pk.q);
         Ciphertext ct = reEncryptUnchecked(pk, input[src], total_rand);
         output[i] = std::move(ct);
     }
@@ -1080,21 +1094,21 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
 
     mpz_class challenge = computeChallenge(pk, input, output, permutation, proof);
 
-    mpz_class sum_output_rand = ZERO;
+    mpz_class sum_output_rand;
     const ScopedSecureClear sum_output_guard(sum_output_rand);
     for (size_t i = 0; i < n; ++i) {
         sum_output_rand += outputRand[i];
     }
     sum_output_rand = modAdd(sum_output_rand, ZERO, pk.q);
-    mpz_class sum_input_rand = ZERO;
+    mpz_class sum_input_rand;
     const ScopedSecureClear sum_input_guard(sum_input_rand);
     for (size_t i = 0; i < n; ++i) {
         sum_input_rand += randomness[i];
     }
     sum_input_rand = modAdd(sum_input_rand, ZERO, pk.q);
-    mpz_class expected_sum_z1 =
-        modAdd(sum_output_rand, modMul(challenge, sum_input_rand, pk.q), pk.q);
+    mpz_class expected_sum_z1;
     const ScopedSecureClear expected_sum_guard(expected_sum_z1);
+    expected_sum_z1 = modAdd(sum_output_rand, modMul(challenge, sum_input_rand, pk.q), pk.q);
 
     computeResponses(pk, S_matrix, randomness, outputRand, permutation, challenge, proof);
     // S_matrix is wiped by s_guard when this function returns.
