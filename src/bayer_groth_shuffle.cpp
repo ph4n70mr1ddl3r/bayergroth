@@ -12,6 +12,9 @@
 #include <string>
 #include <utility>
 
+// GMP >= 6.2.1 required: secureClearMpz() relies on mpz_limbs_write() and direct
+// __mpz_struct access for full-limb wiping. Compilation fails on older versions.
+
 namespace BayerGroth {
 
 namespace {

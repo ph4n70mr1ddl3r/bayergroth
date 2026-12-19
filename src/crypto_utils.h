@@ -34,6 +34,8 @@ void secureClearMpz(mpz_class &val) noexcept;
 // gets its own overload below (its limbs live on the heap).
 // NOTE: there is intentionally no const overload -- clearing through a
 // const_cast would silently mutate the caller's const object.
+// Overloads selected via SFINAE: the template is disabled for non-trivially-copyable types,
+// while the inline `void secureClearImpl(mpz_class&)` handles mpz_class specifically.
 template<typename T>
 auto secureClearImpl(T &obj) noexcept -> std::enable_if_t<std::is_trivially_copyable_v<T>>
 {
@@ -111,8 +113,10 @@ class ScopedSecureClearBytes {
     ScopedSecureClearBytes &operator=(const ScopedSecureClearBytes &) = delete;
     ~ScopedSecureClearBytes() noexcept
     {
-        if (!buffer_.empty()) {
-            OPENSSL_cleanse(buffer_.data(), buffer_.size());
+        // Wipe all allocated memory including excess capacity.
+        if (buffer_.capacity() > 0 && !buffer_.empty()) {
+            OPENSSL_cleanse(buffer_.data(),
+                             static_cast<size_t>(buffer_.capacity() * sizeof(unsigned char)));
         }
     }
 
@@ -131,8 +135,10 @@ class ScopedSecureClearPermutation {
     {
         // A secret permutation (or its inverse) must not be left behind in
         // freed heap storage on any exit path, including exceptions.
+        // Wipe capacity to cover any reserved-but-unused elements.
         if (!permutation_.empty()) {
-            OPENSSL_cleanse(permutation_.data(), permutation_.size() * sizeof(size_t));
+            OPENSSL_cleanse(permutation_.data(),
+                             static_cast<size_t>(permutation_.capacity() * sizeof(size_t)));
             permutation_.clear();
         }
     }

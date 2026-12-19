@@ -141,10 +141,12 @@ class ScopedRngWipe {
 // The permutations are secret (revealing one reveals the shuffle order), so
 // wipe their storage before clearing/freeing the vector instead of leaving
 // the order behind in freed heap memory. noexcept: called from destructors.
+// Wipe capacity to cover any reserved-but-unused elements.
 void wipePermutation(std::vector<size_t> &permutation) noexcept
 {
     if (!permutation.empty()) {
-        OPENSSL_cleanse(permutation.data(), permutation.size() * sizeof(size_t));
+        OPENSSL_cleanse(permutation.data(),
+                         static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
         permutation.clear();
     }
 }
