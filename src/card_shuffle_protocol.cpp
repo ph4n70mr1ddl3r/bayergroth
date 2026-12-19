@@ -144,7 +144,7 @@ class ScopedRngWipe {
 // Wipe capacity to cover any reserved-but-unused elements.
 void wipePermutation(std::vector<size_t> &permutation) noexcept
 {
-    if (!permutation.empty()) {
+    if (permutation.capacity() > 0) {
         OPENSSL_cleanse(permutation.data(),
                         static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
         permutation.clear();

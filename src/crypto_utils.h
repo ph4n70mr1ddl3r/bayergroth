@@ -115,7 +115,9 @@ class ScopedSecureClearBytes {
     ~ScopedSecureClearBytes() noexcept
     {
         // Wipe all allocated memory including excess capacity.
-        if (buffer_.capacity() > 0 && !buffer_.empty()) {
+        // Even if the vector was cleared (empty) the capacity may still hold
+        // leftover secret bytes, so we cleanse whenever capacity is allocated.
+        if (buffer_.capacity() > 0) {
             OPENSSL_cleanse(buffer_.data(),
                             static_cast<size_t>(buffer_.capacity() * sizeof(unsigned char)));
         }
@@ -137,7 +139,7 @@ class ScopedSecureClearPermutation {
         // A secret permutation (or its inverse) must not be left behind in
         // freed heap storage on any exit path, including exceptions.
         // Wipe capacity to cover any reserved-but-unused elements.
-        if (!permutation_.empty()) {
+        if (permutation_.capacity() > 0) {
             OPENSSL_cleanse(permutation_.data(),
                             static_cast<size_t>(permutation_.capacity() * sizeof(size_t)));
             permutation_.clear();
