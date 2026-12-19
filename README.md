@@ -200,8 +200,9 @@ API note below.)
 - `verify(pk, input, output, permutation, proof)` → `bool`
 - `computeChallenge(pk, input, output, permutation, proof)` → Fiat-Shamir
   challenge. Raw transcript hash: requires only `q > 1` and performs no
-  key-size or proof-shape validation (so tests can drive it with toy keys);
-  `verify()` validates before calling it internally. Also used by tests
+  key-size or proof-shape validation (so tests can drive it with toy keys and
+  ragged proofs); `verify()` validates the key (and every shape check)
+  before calling it internally. Also used by tests
   that forge proofs from scratch.
 - `generateRandomNumber(limit)` → uniform draw from `[0, limit)` (the same
   CSPRNG draw as the static `getSecureRandom(limit)`, as an instance
