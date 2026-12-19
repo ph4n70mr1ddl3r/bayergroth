@@ -995,6 +995,8 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
     // side independently against its own commitment product.
     mpz_class sum_s_c;
     const ScopedSecureClear sum_s_c_guard(sum_s_c);
+    // In honest proofs SA == SB so the total of all secret exponents is the same,
+    // hence z9 and z10 commit to the same value.
     sum_s_c = modMul(sum_all_s, challenge, pk.q);
     proof.z9 = sum_s_c;
     proof.z10 = sum_s_c;
@@ -1051,9 +1053,11 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
     // path instead of redoing two 100-round Miller-Rabin tests per element
     // (previously via reEncrypt()).
     for (size_t i = 0; i < n; ++i) {
-        if (!isSubgroupElement(input[i].a, pk) || !isValidElement(input[i].b, pk.p)) {
-            throw std::invalid_argument("Input ciphertext components must be in range [1, p) with "
-                                        "a in the order-q subgroup");
+        if (!isSubgroupElement(input[i].a, pk)) {
+            throw std::invalid_argument("Input ciphertext a component must be in the order-q subgroup");
+        }
+        if (!isValidElement(input[i].b, pk.p)) {
+            throw std::invalid_argument("Input ciphertext b component must be in range [1, p)");
         }
         if (randomness[i] < ZERO || randomness[i] >= pk.q) {
             throw std::invalid_argument("Re-encryption randomness must be in range [0, q)");
