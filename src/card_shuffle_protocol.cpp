@@ -146,7 +146,7 @@ void wipePermutation(std::vector<size_t> &permutation) noexcept
 {
     if (!permutation.empty()) {
         OPENSSL_cleanse(permutation.data(),
-                         static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
+                        static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
         permutation.clear();
     }
 }
@@ -578,8 +578,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
         std::cout << "ERROR: Deck has not been finally verified!" << std::endl;
         return false;
     }
-    if (position < 0 ||
-        static_cast<size_t>(position) >= deckState.encryptedCards.size()) {
+    if (position < 0 || static_cast<size_t>(position) >= deckState.encryptedCards.size()) {
         std::cout << "Invalid position!" << std::endl;
         return false;
     }
