@@ -38,7 +38,6 @@ int main()
 
     // Tampering with a B row entry (and leaving z8 stale) must be rejected.
     {
-        std::vector<Ciphertext> tamperedOutput = output;
         // Rebuild a proof where a B row product no longer matches z8.
         ShuffleProof bad = proof;
         // Corrupt z8 so it no longer matches the B row product.
