@@ -117,6 +117,27 @@ class ScopedSecureClearBytes {
     std::vector<unsigned char> &buffer_;
 };
 
+class ScopedSecureClearPermutation {
+  public:
+    explicit ScopedSecureClearPermutation(std::vector<size_t> &permutation) noexcept
+        : permutation_(permutation)
+    {}
+    ScopedSecureClearPermutation(const ScopedSecureClearPermutation &) = delete;
+    ScopedSecureClearPermutation &operator=(const ScopedSecureClearPermutation &) = delete;
+    ~ScopedSecureClearPermutation() noexcept
+    {
+        // A secret permutation (or its inverse) must not be left behind in
+        // freed heap storage on any exit path, including exceptions.
+        if (!permutation_.empty()) {
+            OPENSSL_cleanse(permutation_.data(), permutation_.size() * sizeof(size_t));
+            permutation_.clear();
+        }
+    }
+
+  private:
+    std::vector<size_t> &permutation_;
+};
+
 class ScopedSecureClearVector {
   public:
     explicit ScopedSecureClearVector(std::vector<mpz_class> &values) noexcept : values_(values)

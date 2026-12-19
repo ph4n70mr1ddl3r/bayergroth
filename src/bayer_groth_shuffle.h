@@ -98,14 +98,22 @@ class BayerGrothShuffle {
     [[nodiscard]] mpz_class decrypt(const PublicKey &pk, const mpz_class &sk,
                                     const Ciphertext &ct) const noexcept(false);
 
-    // randomness[i] domain is [0, q); input a-components must be in the
-    // order-q subgroup. Throws std::invalid_argument on any violation.
+    // randomness[i] domain is [0, q); requires 1 <= input.size() <= 1000,
+    // permutation to be a bijection of [0, n), and every input a-component
+    // to be in the order-q subgroup (b-components are only range-checked in
+    // [1, p)). Fills `proof` on success. Throws std::invalid_argument on
+    // any violation.
     [[nodiscard]] std::vector<Ciphertext> shuffle(const PublicKey &pk,
                                                   const std::vector<Ciphertext> &input,
                                                   const std::vector<mpz_class> &randomness,
                                                   const std::vector<size_t> &permutation,
                                                   ShuffleProof &proof) noexcept(false);
 
+    // Returns true iff the proof verifies the claimed permutation under pk.
+    // Validates the key, sizes (1 <= n <= 1000, matching shuffle()), proof
+    // dimensions, permutation bijection, subgroup/range membership, and all
+    // equations. Never throws: malformed input or internal allocation
+    // failure fails closed with false.
     [[nodiscard]] bool verify(const PublicKey &pk, const std::vector<Ciphertext> &input,
                               const std::vector<Ciphertext> &output,
                               const std::vector<size_t> &permutation,
@@ -142,14 +150,16 @@ class BayerGrothShuffle {
     // a non-positive limit throws std::invalid_argument rather than
     // returning a deterministic 0 as if it were random.
     [[nodiscard]] static mpz_class getSecureRandom(const mpz_class &limit) noexcept(false);
+    // Instance-method form of getSecureRandom(limit) (same CSPRNG draw and
+    // the same exception contract).
     [[nodiscard]] mpz_class generateRandomNumber(const mpz_class &limit) noexcept(false);
     // Returns a permutation of [0, n) (empty for n == 0). Throws
     // std::invalid_argument when n exceeds INT_MAX (the result could not
     // index safely downstream) rather than silently returning an empty
-    // vector. For secret
-    // permutations the caller must seed rng from a CSPRNG immediately
-    // before use (long-lived mt19937_64 state is recoverable from its
-    // output); fixed seeds are fine only for non-secret permutations.
+    // vector. For secret permutations the caller must seed rng from a
+    // CSPRNG immediately before use (long-lived mt19937_64 state is
+    // recoverable from its output); fixed seeds are fine only for
+    // non-secret permutations.
     [[nodiscard]] static std::vector<size_t> generatePermutation(
         size_t n, std::mt19937_64 &rng) noexcept(false);
 

@@ -56,7 +56,8 @@ struct DeckState {
     int currentPlayerIndex = 0;
     // Set only by a successful player1Verify(); cooperativeReveal() refuses
     // to run while this is false, so cards cannot be revealed before both
-    // shuffles have been verified. Any new shuffle clears it again.
+    // shuffles have been verified. Any new shuffle, a fresh setupDeck(), or
+    // re-initializing the players clears it again.
     bool finalVerified = false;
 };
 

@@ -90,15 +90,29 @@ int main()
         std::vector<mpz_class> empty_values;
         std::vector<std::vector<mpz_class>> empty_matrix;
         std::vector<unsigned char> empty_bytes;
+        std::vector<size_t> empty_permutation;
         {
             const ScopedSecureClearVector guard_values(empty_values);
             const ScopedSecureClearMatrix guard_matrix(empty_matrix);
             const ScopedSecureClearBytes guard_bytes(empty_bytes);
+            const ScopedSecureClearPermutation guard_permutation(empty_permutation);
             (void) guard_values;
             (void) guard_matrix;
             (void) guard_bytes;
+            (void) guard_permutation;
         }
         ok &= check(true, "guards on empty containers are safe no-ops");
+    }
+
+    // ScopedSecureClearPermutation: the guarded permutation is cleared on exit.
+    {
+        std::vector<size_t> permutation = {1, 2, 3, 4};
+        {
+            const ScopedSecureClearPermutation guard(permutation);
+            (void) guard;
+        }
+        ok &= check(permutation.empty(),
+                    "ScopedSecureClearPermutation wipes and clears the permutation");
     }
 
     std::cout << (ok ? "All secure-clear guard tests passed" : "Secure-clear guard tests FAILED")

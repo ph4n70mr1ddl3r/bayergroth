@@ -236,7 +236,12 @@ deck state; any new shuffle — or a fresh `setupDeck()` — re-locks it.
 Once player 2 has shuffled, `player1Shuffle()` also refuses to start another
 round until `player1Verify()` has verified player 2's latest round, so an
 unverified player-2 deck cannot be laundered through a later proven shuffle.
-Out-of-order calls are rejected: `setupDeck()`/`player1Shuffle()` throw
+`setupDeck()` may be called again at any point after initialization to deal a
+fresh deck under the same keys (this resets the shuffle history and re-locks
+reveal); `initializePlayers()` may likewise be called again, replacing both
+key pairs and dropping the deck and its history. Out-of-order calls are
+rejected: `setupDeck()` before initialization and `player1Shuffle()` before
+initialization / on an unverified or out-of-turn deck throw
 `std::runtime_error`, while the verify/reveal calls return `false`.
 
 ## File structure

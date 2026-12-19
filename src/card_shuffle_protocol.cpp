@@ -1,5 +1,7 @@
 #include "card_shuffle_protocol.h"
 #include "crypto_utils.h"
+#include <array>
+#include <cstdint>
 #include <cstring>
 #include <gmp.h>
 #include <iostream>
@@ -13,18 +15,94 @@ namespace CardShuffle {
 
 namespace {
 
+// Stack-only SeedSeq for seeding mt19937_64 directly from CSPRNG bytes.
+// std::seed_seq copies its input into a heap vector whose destructor frees
+// the secret seed copy un-wiped; this sequence keeps the seed / expansion
+// state in a fixed stack object and wipes it in its destructor on every
+// exit path. xoshiro256** expands the 256-bit seed to however many 32-bit
+// words the engine requests without allocating.
+class CSPRNGSeedSequence {
+  public:
+    using result_type = std::uint32_t;
+
+    explicit CSPRNGSeedSequence(const unsigned char *bytes) noexcept
+    {
+        static_assert(4 * sizeof(std::uint64_t) == 32, "CSPRNGSeedSequence expects a 32-byte seed");
+        for (size_t i = 0; i < state_.size(); ++i) {
+            std::uint64_t word = 0;
+            for (size_t j = 0; j < 8; ++j) {
+                word = (word << 8) | bytes[i * 8 + j];
+            }
+            state_[i] = word;
+        }
+        // xoshiro256** must not be seeded with the all-zero state.
+        if ((state_[0] | state_[1] | state_[2] | state_[3]) == 0) {
+            state_[0] = 0x9e3779b97f4a7c15ULL;
+        }
+    }
+    ~CSPRNGSeedSequence() noexcept
+    {
+        OPENSSL_cleanse(state_.data(), sizeof(state_));
+    }
+    CSPRNGSeedSequence(const CSPRNGSeedSequence &) = delete;
+    CSPRNGSeedSequence &operator=(const CSPRNGSeedSequence &) = delete;
+
+    template<typename OutputIt>
+    void generate(OutputIt first, OutputIt last) noexcept
+    {
+        while (first != last) {
+            const std::uint64_t value = next64();
+            *first++ = static_cast<result_type>(value & 0xFFFFFFFFULL);
+            if (first != last) {
+                *first++ = static_cast<result_type>(value >> 32);
+            }
+        }
+    }
+
+    static constexpr size_t size() noexcept
+    {
+        return 4 * sizeof(std::uint64_t) / sizeof(result_type);
+    }
+
+  private:
+    static std::uint64_t rotateLeft(std::uint64_t value, int bits) noexcept
+    {
+        return (value << bits) | (value >> (64 - bits));
+    }
+
+    std::uint64_t next64() noexcept
+    {
+        const std::uint64_t result = rotateLeft(state_[1] * 5ULL, 7) * 9ULL;
+        const std::uint64_t t = state_[1] << 17;
+
+        state_[2] ^= state_[0];
+        state_[3] ^= state_[1];
+        state_[1] ^= state_[2];
+        state_[0] ^= state_[3];
+
+        state_[2] ^= t;
+        state_[3] = rotateLeft(state_[3], 45);
+        return result;
+    }
+
+    std::array<std::uint64_t, 4> state_{};
+};
+
 // (Re)seeds an mt19937_64 from the OS CSPRNG. The card protocol's
 // permutations are secrets, and mt19937_64 output is predictable from its
 // state (624 outputs recover it), so a long-lived RNG seeded once at
 // construction would eventually leak later shuffles. Reseeding before
 // every shuffle bounds the exposure to a single permutation. The drawn
-// bytes are wiped immediately after seeding. The wipe is guarded so the
-// seed bytes never survive a throw from rng.seed() either.
+// bytes are wiped immediately after seeding, and the expansion sequence
+// wipes its own state too, so neither copy survives a throw.
 void reseedFromCSPRNG(std::mt19937_64 &rng)
 {
-    std::vector<unsigned char> seed_bytes = getRandomBytesFromDevice(32);
+    static constexpr size_t SEED_BYTES = 32;
+    static_assert(SEED_BYTES == CSPRNGSeedSequence::size() * sizeof(std::uint32_t),
+                  "Seed length must match the seed sequence's declared size");
+    std::vector<unsigned char> seed_bytes = getRandomBytesFromDevice(SEED_BYTES);
     const ScopedSecureClearBytes guard(seed_bytes);
-    std::seed_seq seed_seq(seed_bytes.begin(), seed_bytes.end());
+    CSPRNGSeedSequence seed_seq(seed_bytes.data());
     rng.seed(seed_seq);
 }
 
@@ -47,23 +125,9 @@ void wipeShuffleHistory(std::vector<ShuffleRound> &history) noexcept
     history.clear();
 }
 
-// Wipes a local permutation on every exit path, including a throw from
-// shuffle(); a normal move into ShuffleRound leaves this vector empty.
-class ScopedSecureClearPermutation {
-  public:
-    explicit ScopedSecureClearPermutation(std::vector<size_t> &permutation) noexcept
-        : permutation_(permutation)
-    {}
-    ScopedSecureClearPermutation(const ScopedSecureClearPermutation &) = delete;
-    ScopedSecureClearPermutation &operator=(const ScopedSecureClearPermutation &) = delete;
-    ~ScopedSecureClearPermutation() noexcept
-    {
-        wipePermutation(permutation_);
-    }
-
-  private:
-    std::vector<size_t> &permutation_;
-};
+// Wipes a local permutation on every exit path of the caller (including a
+// throw); the shared ScopedSecureClearPermutation guard in crypto_utils.h
+// handles that for both protocol files.
 
 BayerGroth::PublicKey jointPublicKey(const BayerGroth::KeyPair &keyPair1,
                                      const BayerGroth::KeyPair &keyPair2)

@@ -906,6 +906,9 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
     proof.z10 = ZERO;
 
     std::vector<size_t> inv_perm(n);
+    // The inverse permutation is as secret as the permutation itself; wipe
+    // its heap storage on every exit path (including a throw below).
+    const ScopedSecureClearPermutation inv_perm_guard(inv_perm);
     for (size_t j = 0; j < n; ++j) {
         inv_perm[permutation[j]] = j;
     }
@@ -1158,8 +1161,21 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
         return false;
     }
 
-    // Cheap shape/range/equality rejections above run before the O(n^2)
-    // commitment loop below, so malformed proofs are refused in O(n).
+    // Validate the ciphertext pairs before the O(n^2) commitment loop: this
+    // is only O(n) Jacobi/range checks and rejects malformed statements
+    // without paying for the matrix scan. a components must be subgroup
+    // members (honest a = g^r); b stays range-checked only because it
+    // carries the message's coset.
+    for (size_t i = 0; i < n; ++i) {
+        if (!isSubgroupElement(input[i].a, pk) || !isValidElement(input[i].b, pk.p) ||
+            !isSubgroupElement(output[i].a, pk) || !isValidElement(output[i].b, pk.p)) {
+            return false;
+        }
+    }
+
+    // Cheap shape/range/equality rejections and ciphertext validation above
+    // run before the O(n^2) commitment loop below, so malformed inputs are
+    // refused in O(n).
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < n; ++j) {
             // Honest commitments are powers of g/h, hence subgroup members.
@@ -1192,15 +1208,6 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
     mpz_class h_sum_z1 = modExp(pk.h, sum_z1, pk.p);
     if (h_sum_z1 != proof.u) {
         return false;
-    }
-
-    for (size_t i = 0; i < n; ++i) {
-        // a components must be subgroup members (honest a = g^r); b stays
-        // range-checked only because it carries the message's coset.
-        if (!isSubgroupElement(input[i].a, pk) || !isValidElement(input[i].b, pk.p) ||
-            !isSubgroupElement(output[i].a, pk) || !isValidElement(output[i].b, pk.p)) {
-            return false;
-        }
     }
 
     for (size_t i = 0; i < n; ++i) {
@@ -1251,6 +1258,7 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
     }
 
     std::vector<size_t> inv_perm(n);
+    const ScopedSecureClearPermutation inv_perm_guard(inv_perm);
     for (size_t j = 0; j < n; ++j) {
         inv_perm[permutation[j]] = j;
     }
