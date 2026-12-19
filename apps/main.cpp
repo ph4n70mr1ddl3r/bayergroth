@@ -84,13 +84,13 @@ int main()
         std::cout << "\n=== Performance Metrics ===" << std::endl;
         std::cout << "Timing (microseconds):" << std::endl;
         std::cout << "  Card encryption (" << CardShuffle::DECK_SIZE
-                  << " cards): " << us(encryptStart, encryptEnd) << std::endl;
+                  << " cards):      " << us(encryptStart, encryptEnd) << std::endl;
         std::cout << "  Alice's shuffle (incl. proof):   " << us(shuffle1Start, shuffle1End)
                   << std::endl;
         std::cout << "  Bob verify + shuffle:            " << us(shuffle2Start, shuffle2End)
                   << std::endl;
         std::cout << "  Cooperative reveal (" << CardShuffle::DECK_SIZE
-                  << " cards): " << us(revealStart, revealEnd) << std::endl;
+                  << " cards):   " << us(revealStart, revealEnd) << std::endl;
         std::cout
             << "  Total time:                      "
             << std::chrono::duration_cast<std::chrono::milliseconds>(totalEnd - totalStart).count()
