@@ -446,6 +446,10 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
         std::cout << "ERROR: No shuffle to verify!" << std::endl;
         return false;
     }
+    if (deckState.encryptedCards.empty()) {
+        std::cout << "ERROR: Deck is empty (no cards to verify and shuffle)" << std::endl;
+        return false;
+    }
     if (deckState.currentPlayerIndex != 1) {
         std::cout << "ERROR: Out of order - not player 2's turn (player 1 must shuffle first)"
                   << std::endl;
@@ -572,7 +576,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
         std::cout << "ERROR: Deck has not been finally verified!" << std::endl;
         return false;
     }
-    if (position < 0 || position >= DECK_SIZE ||
+    if (position < 0 ||
         static_cast<size_t>(position) >= deckState.encryptedCards.size()) {
         std::cout << "Invalid position!" << std::endl;
         return false;
@@ -591,7 +595,6 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     const ScopedSecureClear g_check1_guard(g_check1);
     g_check1 = shuffler.modExp(joint.g, player1.keyPair.sk, joint.p);
     const bool p1_correct = shuffler.constantTimeEquals(g_check1, player1.keyPair.pk.h);
-    secureClear(g_check1);
     if (!p1_correct) {
         std::cout << "ERROR: Player 1's secret key does not match their public key!" << std::endl;
         return false;
@@ -600,7 +603,6 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     const ScopedSecureClear g_check2_guard(g_check2);
     g_check2 = shuffler.modExp(joint.g, player2.keyPair.sk, joint.p);
     const bool p2_correct = shuffler.constantTimeEquals(g_check2, player2.keyPair.pk.h);
-    secureClear(g_check2);
     if (!p2_correct) {
         std::cout << "ERROR: Player 2's secret key does not match their public key!" << std::endl;
         return false;
@@ -679,9 +681,9 @@ bool TwoPlayerCardShuffle::revealAllCards()
         return false;
     }
 
-    for (int i = 0; i < DECK_SIZE; ++i) {
+    for (size_t i = 0; i < static_cast<size_t>(DECK_SIZE); ++i) {
         Card card;
-        if (!cooperativeReveal(i, card)) {
+        if (!cooperativeReveal(static_cast<int>(i), card)) {
             // A systemic failure (e.g. key mismatch) will not recover for
             // later positions; stop at the first failure.
             std::cout << std::string(50, '-') << std::endl;

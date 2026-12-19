@@ -86,7 +86,7 @@ static void digestSizeT(EVP_MD_CTX *ctx, size_t value)
         wide >>= 8;
     }
     if (EVP_DigestUpdate(ctx, bytes, byte_count) != 1) {
-        throw std::runtime_error("Failed to update EVP digest");
+        throw std::runtime_error("Failed to update EVP digest with framed size");
     }
 }
 
@@ -249,7 +249,7 @@ void BayerGrothShuffle::hashMpzToDigest(void *ctx_void, const mpz_class &value)
     const bool ok = exported == 0 || EVP_DigestUpdate(ctx, bytes, exported) == 1;
     OPENSSL_cleanse(bytes, size);
     if (!ok) {
-        throw std::runtime_error("Failed to update EVP digest");
+        throw std::runtime_error("Failed to update EVP digest after mpz_export");
     }
 }
 
@@ -817,7 +817,7 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
     unsigned char domain_sep = 0x01;
     if (EVP_DigestUpdate(evpCtx.get(), &domain_sep, sizeof(domain_sep)) != 1 ||
         EVP_DigestUpdate(evpCtx.get(), PROTOCOL_ID, std::strlen(PROTOCOL_ID)) != 1) {
-        throw std::runtime_error("Failed to update EVP digest");
+        throw std::runtime_error("Failed to update EVP digest with protocol fields");
     }
 
     // A's outer size is framed here as `n`, before the public key. B and D
