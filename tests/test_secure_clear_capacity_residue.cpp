@@ -69,8 +69,7 @@ int main()
                 all_zero = false;
             }
         }
-        ok &= check(all_zero,
-                    "ScopedSecureClearPermutation wipes reserved capacity after clear()");
+        ok &= check(all_zero, "ScopedSecureClearPermutation wipes reserved capacity after clear()");
     }
 
     // Non-empty containers still wipe everything (capacity covers elements).

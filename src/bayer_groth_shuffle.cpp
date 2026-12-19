@@ -1180,6 +1180,11 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
             return false;
         }
     }
+    // z9 and z10 coincide in honest proofs (both represent the total secret
+    // exponent product since SA == SB), but a forged proof may set them apart
+    // to match mismatched A/B commitment totals; this early equality check
+    // rejects that shape before the heavier checks below (each side is also
+    // checked independently against its own commitment product).
     if (proof.z9 != proof.z10) {
         return false;
     }
