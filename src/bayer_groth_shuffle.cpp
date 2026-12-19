@@ -230,7 +230,11 @@ void BayerGrothShuffle::hashMpzToDigest(void *ctx_void, const mpz_class &value)
         bytes = heap_bytes.data();
     }
     size_t exported = 0;
-    mpz_export(bytes, &exported, 1, 1, 0, 0, value.get_mpz_t());
+    // Explicit little-endian byte order (-1), not native endianness (0):
+    // native order makes the Fiat-Shamir transcript hash different bytes on
+    // big-endian hosts, breaking cross-platform verification. The pinned
+    // known-answer vectors use this little-endian magnitude layout.
+    mpz_export(bytes, &exported, 1, 1, -1, 0, value.get_mpz_t());
     if (exported != size && exported != 0) {
         OPENSSL_cleanse(bytes, size);
         throw std::runtime_error("mpz_export wrote unexpected byte count");
@@ -687,8 +691,10 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
         std::vector<unsigned char> b_padded(max_bytes, 0);
 
         size_t a_exported = 0, b_exported = 0;
-        mpz_export(a_padded.data(), &a_exported, 1, 1, 0, 0, a.get_mpz_t());
-        mpz_export(b_padded.data(), &b_exported, 1, 1, 0, 0, b.get_mpz_t());
+        // Both operands use the same explicit byte order, so equality does
+        // not depend on the host's native endianness.
+        mpz_export(a_padded.data(), &a_exported, 1, 1, -1, 0, a.get_mpz_t());
+        mpz_export(b_padded.data(), &b_exported, 1, 1, -1, 0, b.get_mpz_t());
 
         unsigned char result = 0;
 
@@ -860,10 +866,11 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
         throw std::runtime_error("Hash output too short for secure challenge");
     }
 
-    mpz_class challenge = ZERO;
-    for (unsigned int i = 0; i < TRUNCATED_HASH_LEN; ++i) {
-        challenge = challenge * 256 + hash[i];
-    }
+    // Import the 64-byte digest as one big-endian integer instead of
+    // shifting/adding in a 64-iteration mpz loop (same value: hash[0] is the
+    // most significant byte).
+    mpz_class challenge;
+    mpz_import(challenge.get_mpz_t(), TRUNCATED_HASH_LEN, 1, 1, 1, 0, hash);
 
     OPENSSL_cleanse(hash, TRUNCATED_HASH_LEN);
 

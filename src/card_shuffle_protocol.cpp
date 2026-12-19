@@ -6,6 +6,7 @@
 #include <openssl/crypto.h>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 namespace CardShuffle {
@@ -247,9 +248,9 @@ void TwoPlayerCardShuffle::setupDeck()
 // Protocol state machine (tracked by deckState.currentPlayerIndex, the
 // shuffle history, and deckState.finalVerified):
 //   setupDeck()          -> index 0, history empty, finalVerified = false
-//   player1Shuffle()     -> requires index 0 + non-empty deck; sets index 1,
-//                           finalVerified = false
-//   player2VerifyAndShuffle() -> requires index 1 + a round to verify;
+//   player1Shuffle()     -> requires index 0 + non-empty deck + no unverified
+//                           player-2 round; sets index 1, finalVerified = false
+//   player2VerifyAndShuffle() -> requires index 1 + a player-1 round to verify;
 //                           sets index 0, finalVerified = false
 //   player1Verify()      -> requires the latest round to be player 2's and
 //                           index 0; pure check on success (re-callable) and
@@ -267,6 +268,15 @@ void TwoPlayerCardShuffle::player1Shuffle()
         // currentPlayerIndex == 1 means player 2's turn; player 1 must wait for
         // player 2 to verify and shuffle before shuffling again.
         throw std::runtime_error("Player 1 shuffle out of order: not player 1's turn");
+    }
+    // If the latest round is player 2's, player 1 must verify it first.
+    // Starting a new shuffle directly on an unverified player-2 deck would
+    // let player 2 substitute arbitrary ciphertexts and have them carried
+    // through a subsequently verified shuffle chain without ever being
+    // checked against the original deck.
+    if (!deckState.shuffleHistory.empty() && !deckState.finalVerified) {
+        throw std::runtime_error(
+            "Player 1 shuffle out of order: player 2's shuffle has not been verified yet");
     }
     std::cout << "\n=== " << player1.name << "'s Shuffle ===" << std::endl;
 
@@ -297,9 +307,19 @@ void TwoPlayerCardShuffle::player1Shuffle()
     ShuffleRound round;
     round.playerIndex = 0;
     round.proof = std::move(proof);
-    round.permutation = std::move(permutation);
-    round.inputCards = deckState.encryptedCards;
     round.outputCards = outputCards;
+    // Reserve before transferring the secret permutation or the live input
+    // deck: if the copy above or this reserve throws, the guarded local
+    // permutation still owns the secret, and the live deck and history are
+    // untouched. After this point nothing can throw (ShuffleRound moves are
+    // noexcept and capacity is reserved), so push_back cannot fail with the
+    // secret moved into an unguarded local round whose destructor would free
+    // it without wiping.
+    static_assert(std::is_nothrow_move_constructible_v<ShuffleRound>,
+                  "ShuffleRound push_back must not throw after moving the deck");
+    deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
+    round.permutation = std::move(permutation);
+    round.inputCards = std::move(deckState.encryptedCards);
     deckState.shuffleHistory.push_back(std::move(round));
 
     deckState.encryptedCards = std::move(outputCards);
@@ -325,6 +345,10 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     if (deckState.currentPlayerIndex != 1) {
         std::cout << "ERROR: Out of order - not player 2's turn (player 1 must shuffle first)"
                   << std::endl;
+        return false;
+    }
+    if (deckState.shuffleHistory.back().playerIndex != 0) {
+        std::cout << "ERROR: Latest round is not player 1's shuffle!" << std::endl;
         return false;
     }
 
@@ -371,13 +395,19 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     ShuffleRound round;
     round.playerIndex = 1;
     round.proof = std::move(proof);
-    round.permutation = std::move(permutation);
-    round.inputCards = deckState.encryptedCards;
     round.outputCards = outputCards;
+    // As in player1Shuffle(): reserve before moving the guarded local
+    // permutation or the live input deck, so a throw from the copy or
+    // reserve leaves both in place and nothing can throw after the move.
+    static_assert(std::is_nothrow_move_constructible_v<ShuffleRound>,
+                  "ShuffleRound push_back must not throw after moving the deck");
+    deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
+    round.permutation = std::move(permutation);
+    round.inputCards = std::move(deckState.encryptedCards);
     deckState.shuffleHistory.push_back(std::move(round));
 
-    // The round and the live deck must both hold the output ciphertexts.
-    // History already owns a copy; move the local into the live deck.
+    // The round and the live deck must both hold the output ciphertexts
+    // (the round keeps its own copy; the live deck takes the local vector).
     deckState.encryptedCards = std::move(outputCards);
 
     deckState.currentPlayerIndex = 0;

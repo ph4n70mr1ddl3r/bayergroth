@@ -76,6 +76,35 @@ int main()
         ok &= check(threw, "double player1Shuffle throws (out of order)");
     }
 
+    // After player 2 shuffles, player 1 must verify that round before
+    // starting another shuffle: skipping verification would let player 2's
+    // unverified (possibly substituted) deck become the base of the next
+    // proven shuffle chain. Once player1Verify succeeds, a new shuffle is
+    // allowed again.
+    {
+        TwoPlayerCardShuffle proto(256);
+        proto.initializePlayers("Alice", "Bob");
+        proto.setupDeck();
+        proto.player1Shuffle();
+        ok &= check(proto.player2VerifyAndShuffle(),
+                    "skip-verify scenario: player2VerifyAndShuffle succeeds");
+        bool threw = false;
+        try {
+            proto.player1Shuffle();
+        } catch (const std::runtime_error &) {
+            threw = true;
+        }
+        ok &= check(threw, "player1Shuffle before verifying player 2's round throws");
+        ok &= check(proto.player1Verify(), "skip-verify scenario: player1Verify succeeds");
+        bool allowed = true;
+        try {
+            proto.player1Shuffle();
+        } catch (...) {
+            allowed = false;
+        }
+        ok &= check(allowed, "player1Shuffle is allowed after player1Verify succeeds");
+    }
+
     // The full in-order sequence still works end to end, and player1Verify
     // is re-callable (pure check, no state change).
     {

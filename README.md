@@ -232,6 +232,9 @@ player 2's round to be the latest) → `cooperativeReveal()` /
 failure; returns `bool`: true iff every position was revealed).
 Revealing is refused until `player1Verify()` has succeeded for the current
 deck state; any new shuffle — or a fresh `setupDeck()` — re-locks it.
+Once player 2 has shuffled, `player1Shuffle()` also refuses to start another
+round until `player1Verify()` has verified player 2's latest round, so an
+unverified player-2 deck cannot be laundered through a later proven shuffle.
 Out-of-order calls are rejected: `setupDeck()`/`player1Shuffle()` throw
 `std::runtime_error`, while the verify/reveal calls return `false`.
 
