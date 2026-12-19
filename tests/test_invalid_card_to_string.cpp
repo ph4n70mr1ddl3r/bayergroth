@@ -1,8 +1,8 @@
 #include "card_shuffle_protocol.h"
 #include "test_support.h"
 #include <iostream>
-#include <string>
 #include <stdexcept>
+#include <string>
 
 using namespace CardShuffle;
 

@@ -2,8 +2,8 @@
 #include "crypto_utils.h"
 #include "test_support.h"
 #include <iostream>
-#include <vector>
 #include <stdexcept>
+#include <vector>
 
 using namespace BayerGroth;
 

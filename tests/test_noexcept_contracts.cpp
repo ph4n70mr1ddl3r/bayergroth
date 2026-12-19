@@ -3,8 +3,8 @@
 #include "crypto_utils.h"
 #include "test_support.h"
 #include <iostream>
-#include <type_traits>
 #include <stdexcept>
+#include <type_traits>
 
 using namespace BayerGroth;
 
