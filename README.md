@@ -203,8 +203,9 @@ note below.)
   returns 0)
 - Static helpers: `modExp`, `modAdd`, `modSub`, `modMul`, `modInv`, `modDiv`,
   `getSecureRandom(limit)`, `generatePermutation(n, rng)` (empty for
-  `n == 0`; callers drawing *secret* permutations must seed `rng` from a
-  CSPRNG immediately before use; fixed seeds are fine only for non-secret
+  `n == 0`, throws `std::invalid_argument` when `n` exceeds `INT_MAX`;
+  callers drawing *secret* permutations must seed `rng` from a CSPRNG
+  immediately before use; fixed seeds are fine only for non-secret
   permutations),
   `constantTimeEquals(mpz, mpz)` and
   `constantTimeEquals(unsigned char*, size_t, unsigned char*, size_t)`

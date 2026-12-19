@@ -230,12 +230,19 @@ void BayerGrothShuffle::hashMpzToDigest(void *ctx_void, const mpz_class &value)
         bytes = heap_bytes.data();
     }
     size_t exported = 0;
-    // Explicit little-endian byte order (-1), not native endianness (0):
-    // native order makes the Fiat-Shamir transcript hash different bytes on
-    // big-endian hosts, breaking cross-platform verification. The pinned
-    // known-answer vectors use this little-endian magnitude layout.
-    mpz_export(bytes, &exported, 1, 1, -1, 0, value.get_mpz_t());
-    if (exported != size && exported != 0) {
+    // Explicit big-endian byte order, not native endianness (0): native
+    // order makes the Fiat-Shamir transcript hash different bytes on
+    // big-endian hosts, breaking cross-platform verification. With 1-byte
+    // words and order=1, bytes are emitted most-significant first; the
+    // endian argument only selects byte order inside a multi-byte word, so
+    // it must match the big-endian choice here for clarity and safety if the
+    // word size ever changes. The pinned known-answer vectors use this
+    // big-endian magnitude layout.
+    mpz_export(bytes, &exported, 1, 1, 1, 0, value.get_mpz_t());
+    // size > 0 here (zero returned early above), so a successful export must
+    // produce exactly `size` bytes; reject anything else rather than hashing
+    // a short or partial magnitude.
+    if (exported != size) {
         OPENSSL_cleanse(bytes, size);
         throw std::runtime_error("mpz_export wrote unexpected byte count");
     }
@@ -691,10 +698,10 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
         std::vector<unsigned char> b_padded(max_bytes, 0);
 
         size_t a_exported = 0, b_exported = 0;
-        // Both operands use the same explicit byte order, so equality does
-        // not depend on the host's native endianness.
-        mpz_export(a_padded.data(), &a_exported, 1, 1, -1, 0, a.get_mpz_t());
-        mpz_export(b_padded.data(), &b_exported, 1, 1, -1, 0, b.get_mpz_t());
+        // Both operands use the same explicit big-endian byte order, so
+        // equality does not depend on the host's native endianness.
+        mpz_export(a_padded.data(), &a_exported, 1, 1, 1, 0, a.get_mpz_t());
+        mpz_export(b_padded.data(), &b_exported, 1, 1, 1, 0, b.get_mpz_t());
 
         unsigned char result = 0;
 

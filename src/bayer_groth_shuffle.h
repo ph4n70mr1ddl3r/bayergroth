@@ -193,7 +193,7 @@ class BayerGrothShuffle {
     // the partially filled exponents instead of leaving them in freed heap
     // memory. (This does not make shuffle() thread-safe on one instance:
     // the public-key validation cache is still shared mutable state -- see
-    // the cache comment below.)
+    // the cache comment above.)
     void generateCommitments(const PublicKey &pk, size_t n, ShuffleProof &proof,
                              std::vector<std::vector<mpz_class>> &S_matrix);
 

@@ -184,14 +184,22 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
         throw std::runtime_error("Player key incompatibility detected");
     }
 
+    // Prepare the new names before touching live state: string assignment
+    // can allocate and throw, which would otherwise leave a half-committed
+    // player/name/key combination after the deck was already dropped.
+    // swap() and the KeyPair moves below are noexcept, so once the wipe
+    // starts the commit cannot fail part-way through.
+    std::string newName1(player1Name);
+    std::string newName2(player2Name);
+
     // Commit: install the new names and keys together. Re-initialization
     // replaces both key pairs; any deck encrypted under the previous joint
     // key would be undecryptable, so drop it (and its history) rather than
     // leave stale state behind.
     wipeShuffleHistory(deckState.shuffleHistory);
     deckState = DeckState{};
-    player1.name = player1Name;
-    player2.name = player2Name;
+    player1.name.swap(newName1);
+    player2.name.swap(newName2);
     player1.keyPair = std::move(keyPair1);
     player2.keyPair = std::move(keyPair2);
     playersInitialized = true;
@@ -476,14 +484,22 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
 
     // Verify each secret key matches its public key BEFORE computing any
     // decryption share, so a mismatched key never produces share material.
-    const mpz_class g_check1 = shuffler.modExp(joint.g, player1.keyPair.sk, joint.p);
+    // g^sk is secret-derived; guard it from birth and clear it as soon as
+    // the comparison is done so it does not outlive the check.
+    mpz_class g_check1;
+    const ScopedSecureClear g_check1_guard(g_check1);
+    g_check1 = shuffler.modExp(joint.g, player1.keyPair.sk, joint.p);
     const bool p1_correct = shuffler.constantTimeEquals(g_check1, player1.keyPair.pk.h);
+    secureClear(g_check1);
     if (!p1_correct) {
         std::cout << "ERROR: Player 1's secret key does not match their public key!" << std::endl;
         return false;
     }
-    const mpz_class g_check2 = shuffler.modExp(joint.g, player2.keyPair.sk, joint.p);
+    mpz_class g_check2;
+    const ScopedSecureClear g_check2_guard(g_check2);
+    g_check2 = shuffler.modExp(joint.g, player2.keyPair.sk, joint.p);
     const bool p2_correct = shuffler.constantTimeEquals(g_check2, player2.keyPair.pk.h);
+    secureClear(g_check2);
     if (!p2_correct) {
         std::cout << "ERROR: Player 2's secret key does not match their public key!" << std::endl;
         return false;
@@ -596,7 +612,12 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &key
     bool g2_order = g2_q == mpz_class(1);
     secureClear(g1_q, g2_q);
 
+    // h1_g1/h2_g2 are secret-derived (g^sk) and guarded from birth like the
+    // reveal checks, so every exit path wipes them; clear them again as soon
+    // as both comparisons are done.
     mpz_class h1_g1, h2_g2;
+    const ScopedSecureClear h1_g1_guard(h1_g1);
+    const ScopedSecureClear h2_g2_guard(h2_g2);
     mpz_powm(h1_g1.get_mpz_t(), pk1.g.get_mpz_t(), keyPair1.sk.get_mpz_t(), pk1.p.get_mpz_t());
     mpz_powm(h2_g2.get_mpz_t(), pk2.g.get_mpz_t(), keyPair2.sk.get_mpz_t(), pk2.p.get_mpz_t());
     bool h1_matches = shuffler.constantTimeEquals(h1_g1, pk1.h);
