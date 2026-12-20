@@ -390,13 +390,6 @@ void TwoPlayerCardShuffle::player1Shuffle()
         reseedFromCSPRNG(player1.rng);
         permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
     }
-    {
-        ScopedSecureClearPermutation permutation_guard(permutation);
-        // Guard explicitly destroyed below: permutation data is wiped before
-        // the subsequent move into round.permutation.
-    }
-
-    // Guarded: the re-encryption randomness is secret exponent material,
     // so it must be wiped on every exit path, not left in the freed vector
     // when shuffle() throws after the draws.
     std::vector<mpz_class> reencryptionRand;
@@ -429,6 +422,12 @@ void TwoPlayerCardShuffle::player1Shuffle()
                   "ShuffleRound push_back must not throw after moving the deck");
     deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
     round.permutation = std::move(permutation);
+    // Securely wipe the secret permutation now that it has been moved into the round history.
+    if (permutation.capacity() > 0) {
+        OPENSSL_cleanse(permutation.data(),
+                        static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
+        permutation.clear();
+    }
     round.inputCards = std::move(deckState.encryptedCards);
     deckState.shuffleHistory.push_back(std::move(round));
 
@@ -495,15 +494,6 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
         reseedFromCSPRNG(player2.rng);
         permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
     }
-    {
-        ScopedSecureClearPermutation permutation_guard(permutation);
-        // Guard explicitly destroyed below: permutation data is wiped before
-        // the subsequent move into round.permutation.
-    }
-
-    // shuffleRand is secret exponent material: guard it so a throw from
-    // shuffle() (after the draws) wipes it instead of leaving it in the
-    // freed heap buffer.
     std::vector<mpz_class> shuffleRand;
     shuffleRand.reserve(n);
     const ScopedSecureClearVector rand_guard(shuffleRand);
@@ -526,6 +516,12 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
                   "ShuffleRound push_back must not throw after moving the deck");
     deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
     round.permutation = std::move(permutation);
+    // Securely wipe the secret permutation now that it has been moved into the round history.
+    if (permutation.capacity() > 0) {
+        OPENSSL_cleanse(permutation.data(),
+                        static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
+        permutation.clear();
+    }
     round.inputCards = std::move(deckState.encryptedCards);
     deckState.shuffleHistory.push_back(std::move(round));
 
