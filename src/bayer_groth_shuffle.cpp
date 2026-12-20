@@ -1524,6 +1524,9 @@ mpz_class BayerGrothShuffle::modMul(const mpz_class &a, const mpz_class &b,
     if (mod <= ZERO) {
         return mpz_class(0);
     }
+    // Multiply then reduce mod mod. The % operator uses GMP's mpz_mod which
+    // always returns a non-negative result for positive modulus, but we
+    // defensively adjust for the unlikely case of a negative intermediate.
     mpz_class result = a * b;
     result %= mod;
     if (result < 0)
