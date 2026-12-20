@@ -727,10 +727,10 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &key
     // reveal checks, so every exit path wipes them; clear them again as soon
     // as both comparisons are done.
     mpz_class h1_g1, h2_g2;
-    const ScopedSecureClear h1_g1_guard(h1_g1);
-    const ScopedSecureClear h2_g2_guard(h2_g2);
     mpz_powm(h1_g1.get_mpz_t(), pk1.g.get_mpz_t(), keyPair1.sk.get_mpz_t(), pk1.p.get_mpz_t());
     mpz_powm(h2_g2.get_mpz_t(), pk2.g.get_mpz_t(), keyPair2.sk.get_mpz_t(), pk2.p.get_mpz_t());
+    const ScopedSecureClear h1_g1_guard(h1_g1);
+    const ScopedSecureClear h2_g2_guard(h2_g2);
     bool h1_matches = shuffler.constantTimeEquals(h1_g1, pk1.h);
     bool h2_matches = shuffler.constantTimeEquals(h2_g2, pk2.h);
     secureClear(h1_g1, h2_g2);

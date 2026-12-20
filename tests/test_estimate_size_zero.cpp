@@ -64,13 +64,10 @@ int main()
 {
     bool ok = true;
 
-    // serializedMpzSize() used (mpz_sizeinbase(v, 2) + 7) / 8 unguarded, but
-    // mpz_sizeinbase(0, 2) == 1, so every zero component was counted as one
-    // byte even though its magnitude serializes to zero bytes -- the same
-    // formula in hashMpzToDigest() special-cases zero to size 0. An entirely
-    // empty proof therefore reported 5 bytes (z9/z10/t/u/d) instead of 0, and
-    // any proof/ciphertext containing a zero component overcounted by one
-    // byte per zero.
+    // serializedMpzSize() special-cases zero to return 0 bytes (matching
+    // hashMpzToDigest's behavior), so zero components are not overcounted.
+    // An empty proof therefore reports 0 bytes, and any proof/ciphertext
+    // containing a zero component counts that component as 0 bytes.
     {
         const Ciphertext zero{mpz_class(0), mpz_class(0)};
         ok &= check(estimateCiphertextSize(zero) == 0, "zero ciphertext estimates to 0 bytes");
