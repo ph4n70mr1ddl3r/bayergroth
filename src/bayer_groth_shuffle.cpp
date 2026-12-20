@@ -1054,7 +1054,7 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
     // (previously via reEncrypt()).
     for (size_t i = 0; i < n; ++i) {
         if (!isSubgroupElement(input[i].a, pk)) {
-            throw std::invalid_argument("Input ciphertext a component must be in the order-q subgroup");
+            throw std::invalid_argument("Input ciphertext a must be in order-q subgroup");
         }
         if (!isValidElement(input[i].b, pk.p)) {
             throw std::invalid_argument("Input ciphertext b component must be in range [1, p)");
