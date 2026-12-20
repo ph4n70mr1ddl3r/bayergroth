@@ -988,15 +988,15 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
     }
     sum_all_s = modAdd(sum_all_s, ZERO, pk.q);
 
-    // Commit to the total of all secret exponents.
-    // z9 binds to the A commitment product total; z10 binds to the B commitment
-    // product total. In the honest protocol SA == SB so both totals coincide,
-    // but they remain distinct proof fields so verifyEquations checks each
-    // side independently against its own commitment product.
+    // Commit to the total of all secret exponents (challenge * sum of all S exponents).
+    // In honest proofs SA == SB so the total of all secret exponents is identical
+    // when summed from A and B respectively, hence z9 and z10 commit to the same
+    // value.  verifyEquations checks each side independently against its own
+    // commitment product (A rows vs B rows) — the equality is an invariant of
+    // the honest protocol but remains a separate field so that a cheating prover
+    // cannot independently vary the two sides without detection.
     mpz_class sum_s_c;
     const ScopedSecureClear sum_s_c_guard(sum_s_c);
-    // In honest proofs SA == SB so the total of all secret exponents is the same,
-    // hence z9 and z10 commit to the same value.
     sum_s_c = modMul(sum_all_s, challenge, pk.q);
     proof.z9 = sum_s_c;
     proof.z10 = sum_s_c;

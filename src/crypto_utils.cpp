@@ -27,11 +27,12 @@ void getRandomBytesFromDevice(unsigned char *buffer, size_t size)
     }
 
     // RAND_bytes takes an int length; fill in bounded chunks so a huge
-    // request cannot overflow it.
+    // request cannot overflow it. max_int_chunk is loop-invariant: hoisting
+    // it out avoids recomputing the cast on every iteration.
     size_t remaining = size;
     unsigned char *ptr = buffer;
+    const int max_int_chunk = static_cast<int>(std::numeric_limits<int>::max());
     while (remaining > 0) {
-        const int max_int_chunk = static_cast<int>(std::numeric_limits<int>::max());
         const size_t chunk = remaining > max_int_chunk ? max_int_chunk : remaining;
         if (RAND_bytes(ptr, (int) chunk) != 1) {
             break;

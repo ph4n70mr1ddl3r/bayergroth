@@ -52,9 +52,9 @@ Limitations — read before relying on this:
   before every shuffle — a long-lived MT19937 state is predictable from
   its output, and determinism/recordability is only a feature for
   non-secret permutations.
-- Modular helpers normalize into `[0, mod)`; `modExp`/`modAdd`/`modSub`/
-  `modMul` return `0` for a non-positive modulus instead of trapping
-  (`modExp` also returns `0` for a negative exponent), while
+- Modular helpers normalize into `[0, mod)`; `modAdd`/`modSub`/`modMul`
+  return `0` for a non-positive modulus instead of trapping; `modExp` returns
+  `0` for a negative exponent or a modulus `≤ 1` instead of trapping, while
   `modInv`/`modDiv` throw `std::invalid_argument` for a zero operand or
   non-positive modulus and `std::runtime_error` when no inverse exists.
 - In the two-player demo, both players run in one process, so the secrecy
