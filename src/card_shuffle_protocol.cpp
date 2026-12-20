@@ -390,7 +390,11 @@ void TwoPlayerCardShuffle::player1Shuffle()
         reseedFromCSPRNG(player1.rng);
         permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
     }
-    const ScopedSecureClearPermutation permutation_guard(permutation);
+    {
+        ScopedSecureClearPermutation permutation_guard(permutation);
+        // Guard explicitly destroyed below: permutation data is wiped before
+        // the subsequent move into round.permutation.
+    }
 
     // Guarded: the re-encryption randomness is secret exponent material,
     // so it must be wiped on every exit path, not left in the freed vector
@@ -491,7 +495,11 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
         reseedFromCSPRNG(player2.rng);
         permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
     }
-    const ScopedSecureClearPermutation permutation_guard(permutation);
+    {
+        ScopedSecureClearPermutation permutation_guard(permutation);
+        // Guard explicitly destroyed below: permutation data is wiped before
+        // the subsequent move into round.permutation.
+    }
 
     // shuffleRand is secret exponent material: guard it so a throw from
     // shuffle() (after the draws) wipes it instead of leaving it in the

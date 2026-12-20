@@ -731,7 +731,12 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
 
         const int a_sgn = mpz_sgn(a.get_mpz_t());
         const int b_sgn = mpz_sgn(b.get_mpz_t());
-        result |= static_cast<unsigned char>((a_sgn - b_sgn) != 0);
+        // Compare signs in constant time: if signs differ, values cannot be equal.
+        // Use explicit sign comparison rather than subtracting size_t-wrapped values
+        // to avoid relying on implementation-defined negative-to-unsigned conversion.
+        if (a_sgn != b_sgn) {
+            result |= 1u;
+        }
 
         // The guards wipe the exported secret-derived bytes on every exit
         // path, including a bad_alloc from the second vector's allocation
