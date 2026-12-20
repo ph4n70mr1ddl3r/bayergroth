@@ -32,6 +32,9 @@ struct Card {
     // Maps value in [0, DECK_SIZE) to a valid card; throws
     // std::invalid_argument outside that range.
     [[nodiscard]] static Card fromInt(int value);
+    // Suit enum uses int underlying type; isValid() inspects the integer
+    // representation via memcpy to avoid UB from loading a non-enum value
+    // through the enum type (UBSan).
 };
 
 struct Player {
