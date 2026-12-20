@@ -317,10 +317,16 @@ bool BayerGrothShuffle::isValidPublicKey(const PublicKey &pk) noexcept(false)
     }
     secureClearMpz(h_q);
 
-    secureClearMpz(p_minus_one);
-
+    // isSafePrime() enforces that both q and p = 2q + 1 are prime
+    // (Miller-Rabin, 100 rounds).  For generated keys q already comes
+    // from mpz_nextprime, so this is redundant but kept for consistency
+    // and for externally-supplied keys where q primality was not
+    // previously verified.  The g^q == h^q == 1 checks above are still
+    // required regardless.
     if (!isSafePrime(pk.p, pk.q))
         return false;
+
+    secureClearMpz(p_minus_one);
 
     return true;
 }
