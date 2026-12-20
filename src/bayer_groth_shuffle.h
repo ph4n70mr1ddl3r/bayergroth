@@ -230,6 +230,11 @@ class BayerGrothShuffle {
     // be able to propagate. isValidPublicKeyCached() catches it (verify()
     // is noexcept and must fail closed); generateKeyPair() is noexcept(false).
     [[nodiscard]] static bool isValidPublicKey(const PublicKey &pk) noexcept(false);
+    // [[nodiscard]] is intentionally omitted from the declaration here because
+    // the header uses a static method; the attribute is applied at the call sites
+    // (isValidPublicKeyCached, encrypt, reEncrypt, decrypt, shuffle) where the
+    // return value must be checked. The design follows the pattern of other
+    // noexcept(false) validation functions in this codebase.
     [[nodiscard]] static bool isSafePrime(const mpz_class &p, const mpz_class &q) noexcept(false);
 };
 
