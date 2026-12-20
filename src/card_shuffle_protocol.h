@@ -9,7 +9,7 @@
 namespace CardShuffle {
 
 constexpr int DECK_SIZE = 52;
-// Suits/ranks per card: DECK_SIZE-sized facts with one home, so isValid()
+// Suits/ranks per card: NUM_SUITS * NUM_RANKS == DECK_SIZE, so isValid()
 // bounds and fromInt()'s suit/rank split cannot drift from the deck size.
 constexpr int NUM_SUITS = 4;
 constexpr int NUM_RANKS = 13;

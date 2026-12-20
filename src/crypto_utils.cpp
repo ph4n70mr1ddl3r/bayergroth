@@ -31,15 +31,13 @@ void getRandomBytesFromDevice(unsigned char *buffer, size_t size)
     size_t remaining = size;
     unsigned char *ptr = buffer;
     while (remaining > 0) {
-        const int chunk =
-            static_cast<int>(remaining > static_cast<size_t>(std::numeric_limits<int>::max())
-                                 ? static_cast<size_t>(std::numeric_limits<int>::max())
-                                 : remaining);
-        if (RAND_bytes(ptr, chunk) != 1) {
+        const int max_int_chunk = static_cast<int>(std::numeric_limits<int>::max());
+        const size_t chunk = remaining > max_int_chunk ? max_int_chunk : remaining;
+        if (RAND_bytes(ptr, (int) chunk) != 1) {
             break;
         }
         ptr += chunk;
-        remaining -= static_cast<size_t>(chunk);
+        remaining -= chunk;
     }
     if (remaining == 0)
         return;
@@ -77,13 +75,11 @@ std::vector<unsigned char> getRandomBytesFromDevice(size_t size)
 
 void secureClearBytes(unsigned char *buffer, size_t size)
 {
+    // A null buffer with a non-zero size must fail loudly.  The size==0
+    // early return is kept first so that nullptr + 0 is treated as a no-op
+    // (matching the contract that data() of an empty vector may be nullptr).
     if (size == 0)
         return;
-    // A null buffer with a non-zero size holds no bytes to wipe. Returning
-    // silently would tell the caller its secret material was cleared when
-    // nothing was written, so fail loudly like getRandomBytesFromDevice
-    // instead. (This drops the old noexcept: there is no way to report
-    // the misuse through a void return.)
     if (!buffer) {
         throw std::invalid_argument("Clear byte buffer must not be null when size is non-zero");
     }

@@ -18,6 +18,8 @@
 // partial CSPRNG prefix survives in the caller's storage.
 void getRandomBytesFromDevice(unsigned char *buffer, size_t size);
 
+// Returns a freshly-filled vector containing `size` random bytes. An empty
+// call (size == 0) is a no-op even if the supplied buffer is nullptr.
 [[nodiscard]] std::vector<unsigned char> getRandomBytesFromDevice(size_t size);
 
 // Wipes buffer[0, size). size == 0 is a no-op (buffer may be null); a

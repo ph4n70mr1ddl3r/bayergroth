@@ -376,8 +376,8 @@ void TwoPlayerCardShuffle::player1Shuffle()
     // through a subsequently verified shuffle chain without ever being
     // checked against the original deck.
     if (!deckState.shuffleHistory.empty() && !deckState.finalVerified) {
-        throw std::runtime_error(
-            "Player 1 shuffle out of order: player 2's shuffle has not been verified yet");
+        throw std::runtime_error("Player 1 shuffle out of order: player 2's shuffle has not been "
+                                 "verified yet (call player1Verify first)");
     }
     std::cout << "\n=== " << player1.name << "'s Shuffle ===" << std::endl;
 
@@ -406,9 +406,9 @@ void TwoPlayerCardShuffle::player1Shuffle()
     // Shuffle into a local output first (as player2VerifyAndShuffle does):
     // assigning straight into deckState.encryptedCards would leave the live
     // deck replaced with no recorded round if the history push_back throws.
+    const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
     std::vector<BayerGroth::Ciphertext> outputCards =
-        shuffler.shuffle(jointPublicKey(player1.keyPair, player2.keyPair), deckState.encryptedCards,
-                         reencryptionRand, permutation, proof);
+        shuffler.shuffle(joint, deckState.encryptedCards, reencryptionRand, permutation, proof);
 
     ShuffleRound round;
     round.playerIndex = 0;
