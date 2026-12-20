@@ -862,10 +862,10 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
 
     // Hash the outer size of B and D as well as their rows: otherwise an
     // extra empty row is invisible to the transcript.
-    digestSizeT(evpCtx.get(), proof.B.size());
+    digestSizeT(evpCtx.get(), n);
     digestMatrixRows(proof.B);
 
-    digestSizeT(evpCtx.get(), proof.D.size());
+    digestSizeT(evpCtx.get(), n);
     digestMatrixRows(proof.D);
 
     size_t perm_size = permutation.size();
