@@ -71,6 +71,12 @@ class TwoPlayerCardShuffle {
     explicit TwoPlayerCardShuffle(int securityParam = 256);
     ~TwoPlayerCardShuffle() noexcept;
 
+    // Copy operations deleted: key pairs and RNG state must not be shared
+    // or copied across instances; use move semantics if ownership transfer
+    // is needed.
+    TwoPlayerCardShuffle(const TwoPlayerCardShuffle &) = delete;
+    TwoPlayerCardShuffle &operator=(const TwoPlayerCardShuffle &) = delete;
+
     void initializePlayers(const std::string &player1Name, const std::string &player2Name);
     void setupDeck();
     void player1Shuffle();

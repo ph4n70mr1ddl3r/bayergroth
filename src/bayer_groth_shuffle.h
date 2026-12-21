@@ -246,8 +246,17 @@ class BayerGrothShuffle {
 
 // Sums of the byte lengths of the components' magnitudes; a zero component
 // contributes 0 bytes (its magnitude serializes to nothing).
-[[nodiscard]] size_t estimateProofSize(const ShuffleProof &proof) noexcept;
+// Estimate the serialized byte size of a ciphertext.
+// Returns the sum of the byte lengths of a and b, where a zero component
+// contributes 0 bytes. This is useful for buffer sizing and bandwidth
+// planning.
 [[nodiscard]] size_t estimateCiphertextSize(const Ciphertext &ct) noexcept;
+
+// Estimate the serialized byte size of a shuffle proof.
+// Returns the sum of serialized sizes of all proof components (A, B, D matrices,
+// z1-z10 vectors, t, u, d). A zero component contributes 0 bytes.
+// This is useful for buffer sizing and understanding proof overhead.
+[[nodiscard]] size_t estimateProofSize(const ShuffleProof &proof) noexcept;
 
 } // namespace BayerGroth
 
