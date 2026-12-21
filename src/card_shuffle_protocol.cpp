@@ -423,11 +423,13 @@ void TwoPlayerCardShuffle::player1Shuffle()
     deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
     round.permutation = std::move(permutation);
     // Securely wipe the secret permutation now that it has been moved into the round history.
-    if (permutation.capacity() > 0) {
+    // The moved-from vector may have unspecified state, so we always attempt to
+    // cleanse its allocated capacity to prevent secret data from lingering in memory.
+    if (permutation.capacity() > 0 && permutation.data() != nullptr) {
         OPENSSL_cleanse(permutation.data(),
                         static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
-        permutation.clear();
     }
+    permutation.clear();
     round.inputCards = std::move(deckState.encryptedCards);
     deckState.shuffleHistory.push_back(std::move(round));
 
@@ -517,11 +519,13 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
     round.permutation = std::move(permutation);
     // Securely wipe the secret permutation now that it has been moved into the round history.
-    if (permutation.capacity() > 0) {
+    // The moved-from vector may have unspecified state, so we always attempt to
+    // cleanse its allocated capacity to prevent secret data from lingering in memory.
+    if (permutation.capacity() > 0 && permutation.data() != nullptr) {
         OPENSSL_cleanse(permutation.data(),
                         static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
-        permutation.clear();
     }
+    permutation.clear();
     round.inputCards = std::move(deckState.encryptedCards);
     deckState.shuffleHistory.push_back(std::move(round));
 
