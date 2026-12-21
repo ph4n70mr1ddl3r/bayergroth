@@ -27,6 +27,11 @@ static const mpz_class TWO(2);
 // All constants are declared at namespace scope for visibility in tests and documentation.
 // They are in the anonymous namespace to avoid ODR violations.
 
+// Domain-separated protocol identifier for Fiat-Shamir transcript hashing.
+// The "v1" suffix ensures protocol changes are cryptographically distinct from the v0 variant,
+// so cross-implementation compatibility is unambiguous and verifiable.
+static constexpr char PROTOCOL_ID[] = "BayerGroth2012-Shuffle-v1";
+
 // Number of Miller-Rabin iterations for safe-prime validation (100 rounds = strong guarantee).
 static constexpr int PRIME_ITERATIONS = 100;
 // Fewer iterations during key generation (40 rounds = sufficient for generating candidates).
@@ -755,11 +760,13 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
         }
 
         // mpz_sgn returns: 1 if value > 0, 0 if value == 0, -1 if value < 0.
-        // Compare signs in constant time: if signs differ, values cannot be equal.
-        // a_sgn and b_sgn are int values from mpz_sgn (+1, 0, -1); comparing them
-        // directly detects when one value is negative and the other is non-negative.
-        // This covers the full sign space including zero, so e.g. a positive value
-        // and zero are correctly reported as not equal.
+// Compare signs in constant time: if signs differ, values cannot be equal.
+// a_sgn and b_sgn are int values from mpz_sgn (+1, 0, -1); comparing them
+// directly detects when one value is negative and the other is non-negative.
+// This covers the full sign space including zero, so e.g. a positive value
+// and zero are correctly reported as not equal. This is essential for
+// comparisons whose outcome could leak secret key material (e.g. g^sk == h checks),
+// where a negative zero or positive/negative ambiguity would be exploitable.
         const int a_sgn = mpz_sgn(a.get_mpz_t());
         const int b_sgn = mpz_sgn(b.get_mpz_t());
         if (a_sgn != b_sgn) {
@@ -851,8 +858,9 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
     }
 
     unsigned char domain_sep = 0x01;
+    // Use sizeof-1 to exclude the null terminator; PROTOCOL_ID has no embedded nulls.
     if (EVP_DigestUpdate(evpCtx.get(), &domain_sep, sizeof(domain_sep)) != 1 ||
-        EVP_DigestUpdate(evpCtx.get(), PROTOCOL_ID, std::strlen(PROTOCOL_ID)) != 1) {
+        EVP_DigestUpdate(evpCtx.get(), PROTOCOL_ID, sizeof(PROTOCOL_ID) - 1) != 1) {
         throw std::runtime_error("Failed to update EVP digest with protocol fields");
     }
 
@@ -1561,7 +1569,8 @@ mpz_class BayerGrothShuffle::modMul(const mpz_class &a, const mpz_class &b,
     }
     // Multiply then reduce mod mod. The % operator uses GMP's mpz_mod which
     // always returns a non-negative result for positive modulus, but we
-    // defensively adjust for the unlikely case of a negative intermediate.
+    // defensively adjust for the unlikely case of a negative intermediate
+    // resulting from the intermediate product a*b before reduction.
     mpz_class result = a * b;
     result %= mod;
     if (result < 0)
