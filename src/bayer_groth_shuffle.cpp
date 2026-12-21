@@ -54,7 +54,10 @@ static constexpr int MAX_PRIME_ATTEMPTS = 10000;
 static constexpr int MAX_GENERATOR_ATTEMPTS = 1000;
 
 // Domain-separated protocol identifier for Fiat-Shamir transcript hashing.
-// Fixed string ensures cross-implementation compatibility.
+// Fixed string ensures cross-implementation compatibility and unambiguous
+// challenge computation across different code versions. The value "v1" is
+// part of the domain separation so that protocol changes are cryptographically
+// distinct from the v0 variant.
 static constexpr char PROTOCOL_ID[] = "BayerGroth2012-Shuffle-v1";
 
 // Number of output bytes used as the Fiat-Shamir challenge: SHA-512 produces a
@@ -374,6 +377,11 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class &limit)
     // with a miscomputed limit would otherwise silently use constant
     // randomness, and getRandomExponent's redraw-on-zero loop would spin
     // forever. limit == 1 is valid and has the single value 0.
+    //
+    // Zero is a valid return value only for limit == 1 (the single value in
+    // the range [0, 1)). For limit > 1 the function returns a uniform draw
+    // from [1, limit-1] (i.e. [1, limit) after the initial check maps
+    // limit <= 0 to an exception and limit == 1 to the single value 0).
     if (limit <= ZERO) {
         throw std::invalid_argument("Random limit must be positive");
     }
@@ -746,11 +754,14 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
             result |= static_cast<unsigned char>((len_diff >> (i * 8)) & 0xFF);
         }
 
-        const int a_sgn = mpz_sgn(a.get_mpz_t());
-        const int b_sgn = mpz_sgn(b.get_mpz_t());
+        // mpz_sgn returns: 1 if value > 0, 0 if value == 0, -1 if value < 0.
         // Compare signs in constant time: if signs differ, values cannot be equal.
         // a_sgn and b_sgn are int values from mpz_sgn (+1, 0, -1); comparing them
         // directly detects when one value is negative and the other is non-negative.
+        // This covers the full sign space including zero, so e.g. a positive value
+        // and zero are correctly reported as not equal.
+        const int a_sgn = mpz_sgn(a.get_mpz_t());
+        const int b_sgn = mpz_sgn(b.get_mpz_t());
         if (a_sgn != b_sgn) {
             result |= 1u;
         }

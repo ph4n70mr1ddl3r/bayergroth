@@ -145,6 +145,12 @@ class BayerGrothShuffle {
                                           const mpz_class &mod) noexcept;
     [[nodiscard]] static mpz_class modMul(const mpz_class &a, const mpz_class &b,
                                           const mpz_class &mod) noexcept;
+    // Computes a / b mod mod using modular inverse. Throws std::invalid_argument
+    // if b == 0 (division by zero) or if mod <= 0 (non-positive modulus),
+    // and std::runtime_error if the inverse of b mod mod does not exist
+    // (i.e. gcd(b, mod) != 1). The modulus must be positive for the inverse
+    // to exist; this is the only mod* function that can throw under the
+    // noexcept(false) contract.
     [[nodiscard]] static mpz_class modDiv(const mpz_class &a, const mpz_class &b,
                                           const mpz_class &mod) noexcept(false);
 
