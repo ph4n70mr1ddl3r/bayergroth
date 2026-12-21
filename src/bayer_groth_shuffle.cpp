@@ -426,6 +426,10 @@ mpz_class BayerGrothShuffle::getRandomExponent(const mpz_class &q)
 {
     // Rejection-sample instead of remapping 0 to 1, which would double the
     // probability of the exponent 1.
+    // Requires q > 1: if q == 1, getSecureRandom(1) returns 0 and this loop
+    // would spin forever. q == 1 means p = 3, which is rejected by the
+    // 256-bit minimum key size, so this is an edge case that cannot occur
+    // with valid keys.
     mpz_class r{0};
     while (r == ZERO) {
         r = getSecureRandom(q);
