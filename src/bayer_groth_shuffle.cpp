@@ -58,13 +58,6 @@ static constexpr int MAX_PRIME_ATTEMPTS = 10000;
 // Maximum generator-search attempts (each draw is unbiased and in the subgroup).
 static constexpr int MAX_GENERATOR_ATTEMPTS = 1000;
 
-// Domain-separated protocol identifier for Fiat-Shamir transcript hashing.
-// Fixed string ensures cross-implementation compatibility and unambiguous
-// challenge computation across different code versions. The value "v1" is
-// part of the domain separation so that protocol changes are cryptographically
-// distinct from the v0 variant.
-static constexpr char PROTOCOL_ID[] = "BayerGroth2012-Shuffle-v1";
-
 // Number of output bytes used as the Fiat-Shamir challenge: SHA-512 produces a
 // 64-byte digest, which is then reduced mod q. This matches the transcript layout
 // pinned by the known-answer tests.
