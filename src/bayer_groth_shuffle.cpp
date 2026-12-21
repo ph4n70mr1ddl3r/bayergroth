@@ -743,8 +743,8 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
         const int a_sgn = mpz_sgn(a.get_mpz_t());
         const int b_sgn = mpz_sgn(b.get_mpz_t());
         // Compare signs in constant time: if signs differ, values cannot be equal.
-        // Use explicit sign comparison rather than subtracting size_t-wrapped values
-        // to avoid relying on implementation-defined negative-to-unsigned conversion.
+        // a_sgn and b_sgn are int values from mpz_sgn (+1, 0, -1); comparing them
+        // directly detects when one value is negative and the other is non-negative.
         if (a_sgn != b_sgn) {
             result |= 1u;
         }
