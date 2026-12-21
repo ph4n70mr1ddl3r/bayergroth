@@ -997,10 +997,18 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
         term_row = modMul(row_sum[i], challenge, pk.q);
         term_col = modMul(col_sum[i], challenge, pk.q);
 
+        // z5 and z8 are both row_sum * challenge mod q: they are duplicated
+        // because in verifyEquations, z5 is checked against g^{row_sum*c} (A
+        // base) and z8 is checked against h^{row_sum*c} (B base). The duplication
+        // allows the same response to be verified under both group elements.
         proof.z5[i] = term_row;
+        proof.z8[i] = term_row;
+        // z6 and z7 are both col_sum * challenge mod q: they are duplicated
+        // because in verifyEquations, z6 is checked against h^{col_sum*c} (B
+        // base) and z7 is checked against g^{col_sum*c} (A base). The duplication
+        // allows the same response to be verified under both group elements.
         proof.z6[i] = term_col;
         proof.z7[i] = term_col;
-        proof.z8[i] = term_row;
     }
 
     mpz_class sum_all_s;
