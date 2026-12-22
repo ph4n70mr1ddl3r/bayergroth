@@ -378,7 +378,7 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class &limit)
     //
     // Zero is a valid return value only for limit == 1 (the single value in
     // the range [0, 1)). For limit > 1 the function returns a uniform draw
-    // from [1, limit-1] (i.e. [1, limit) after the initial check maps
+    // from [0, limit) (i.e. [0, limit) after the initial check maps
     // limit <= 0 to an exception and limit == 1 to the single value 0).
     if (limit <= ZERO) {
         throw std::invalid_argument("Random limit must be positive");
