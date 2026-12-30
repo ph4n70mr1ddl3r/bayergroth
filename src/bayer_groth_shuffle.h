@@ -30,7 +30,7 @@ struct KeyPair {
     // does not pull in crypto_utils.h. Clears sk so it is not left in heap
     // memory when the key pair is destroyed. Move operations clear the
     // source's sk (default mpz_class move would leave a copy behind).
-    ~KeyPair();
+    ~KeyPair() noexcept;
 };
 
 struct Ciphertext {
@@ -133,11 +133,15 @@ class BayerGrothShuffle {
                                              const std::vector<size_t> &permutation,
                                              const ShuffleProof &proof) const noexcept(false);
 
-    // All mod* helpers return the canonical residue in [0, mod). A
-    // non-positive modulus yields 0 instead of trapping (modExp also
-    // returns 0 for a negative exponent); modInv/modDiv throw instead.
+    // All mod* helpers return the canonical residue in [0, mod). modExp
+    // returns 0 for a negative exponent or a modulus <= 1; modAdd/modSub/
+    // modMul return 0 for a non-positive modulus instead of trapping.
+    // modInv/modDiv throw on invalid input instead (see below).
     [[nodiscard]] static mpz_class modExp(const mpz_class &base, const mpz_class &exp,
                                           const mpz_class &mod) noexcept;
+    // Modular inverse of a modulo mod, normalized to [0, mod). Throws
+    // std::invalid_argument if a == 0 or mod <= 0, and std::runtime_error
+    // when no inverse exists (gcd(a, mod) != 1).
     [[nodiscard]] static mpz_class modInv(const mpz_class &a, const mpz_class &mod) noexcept(false);
     [[nodiscard]] static mpz_class modAdd(const mpz_class &a, const mpz_class &b,
                                           const mpz_class &mod) noexcept;
@@ -148,9 +152,9 @@ class BayerGrothShuffle {
     // Computes a / b mod mod using modular inverse. Throws std::invalid_argument
     // if b == 0 (division by zero) or if mod <= 0 (non-positive modulus),
     // and std::runtime_error if the inverse of b mod mod does not exist
-    // (i.e. gcd(b, mod) != 1). The modulus must be positive for the inverse
-    // to exist; this is the only mod* function that can throw under the
-    // noexcept(false) contract.
+    // (i.e. gcd(b, mod) != 1). Like modInv, this helper is declared
+    // noexcept(false); the other mod* helpers are noexcept (returning 0
+    // for degenerate moduli rather than throwing).
     [[nodiscard]] static mpz_class modDiv(const mpz_class &a, const mpz_class &b,
                                           const mpz_class &mod) noexcept(false);
 
@@ -232,30 +236,22 @@ class BayerGrothShuffle {
     // ctx is an EVP_MD_CTX* (opaque here; the header does not pull in
     // <openssl/evp.h>). The .cpp casts it back.
     static void hashMpzToDigest(void *ctx, const mpz_class &value);
-    // Not noexcept: both allocate mpz_class temporaries, so bad_alloc must
-    // be able to propagate. isValidPublicKeyCached() catches it (verify()
-    // is noexcept and must fail closed); generateKeyPair() is noexcept(false).
+    // Both validation helpers are not noexcept: they allocate mpz_class
+    // temporaries, so bad_alloc must be able to propagate.
+    // isValidPublicKeyCached() catches them (verify() is noexcept and must
+    // fail closed); generateKeyPair() is noexcept(false).
     [[nodiscard]] static bool isValidPublicKey(const PublicKey &pk) noexcept(false);
-    // [[nodiscard]] is intentionally omitted from the declaration here because
-    // the header uses a static method; the attribute is applied at the call sites
-    // (isValidPublicKeyCached, encrypt, reEncrypt, decrypt, shuffle) where the
-    // return value must be checked. The design follows the pattern of other
-    // noexcept(false) validation functions in this codebase.
     [[nodiscard]] static bool isSafePrime(const mpz_class &p, const mpz_class &q) noexcept(false);
 };
 
-// Sums of the byte lengths of the components' magnitudes; a zero component
-// contributes 0 bytes (its magnitude serializes to nothing).
-// Estimate the serialized byte size of a ciphertext.
-// Returns the sum of the byte lengths of a and b, where a zero component
-// contributes 0 bytes. This is useful for buffer sizing and bandwidth
-// planning.
+// Sums the byte lengths of the components' magnitudes; a zero component
+// contributes 0 bytes (its magnitude serializes to nothing). Useful for
+// buffer sizing and bandwidth planning.
 [[nodiscard]] size_t estimateCiphertextSize(const Ciphertext &ct) noexcept;
 
-// Estimate the serialized byte size of a shuffle proof.
-// Returns the sum of serialized sizes of all proof components (A, B, D matrices,
-// z1-z10 vectors, t, u, d). A zero component contributes 0 bytes.
-// This is useful for buffer sizing and understanding proof overhead.
+// Sums the byte lengths of all proof component magnitudes (A, B, D,
+// z1..z8, z9, z10, t, u, d); a zero component contributes 0 bytes. Useful
+// for buffer sizing and proof-overhead accounting.
 [[nodiscard]] size_t estimateProofSize(const ShuffleProof &proof) noexcept;
 
 } // namespace BayerGroth

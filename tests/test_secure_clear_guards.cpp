@@ -115,6 +115,21 @@ int main()
                     "ScopedSecureClearPermutation wipes and clears the permutation");
     }
 
+    // ScopedSecureClearPermutation must also wipe on a throw path.
+    {
+        std::vector<size_t> permutation = {4, 3, 2, 1};
+        bool caught = false;
+        try {
+            const ScopedSecureClearPermutation guard(permutation);
+            (void) guard;
+            thrower();
+        } catch (const std::runtime_error &) {
+            caught = true;
+        }
+        ok &= check(caught && permutation.empty(),
+                    "ScopedSecureClearPermutation wipes and clears on a throw path");
+    }
+
     std::cout << (ok ? "All secure-clear guard tests passed" : "Secure-clear guard tests FAILED")
               << std::endl;
     return ok ? 0 : 1;

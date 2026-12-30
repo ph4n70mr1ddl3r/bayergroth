@@ -230,6 +230,9 @@ securely cleared on destruction and on move, so a moved-from `KeyPair` never
 retains a copy of `sk`),
 `Ciphertext { a, b }`, `ShuffleProof { A, B, D, z1..z10, t, u, d }`.
 
+`TwoPlayerCardShuffle` is neither copyable nor movable (key pairs and RNG
+state stay owned in place).
+
 Two-player protocol (`TwoPlayerCardShuffle(securityParam = 256)`, forwarded
 to the internal shuffler) state machine: `initializePlayers(name1, name2)`
 (mandatory step 0 — `setupDeck()` throws `std::runtime_error` if players

@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
-#include <iostream>
 #include <limits>
 #include <numeric>
 #include <openssl/crypto.h>
@@ -203,7 +201,7 @@ KeyPair &KeyPair::operator=(KeyPair &&other) noexcept
     return *this;
 }
 
-KeyPair::~KeyPair()
+KeyPair::~KeyPair() noexcept
 {
     secureClearMpz(sk);
 }
@@ -251,7 +249,7 @@ void BayerGrothShuffle::hashMpzToDigest(void *ctx_void, const mpz_class &value)
         OPENSSL_cleanse(bytes, size);
         throw std::runtime_error("mpz_export wrote unexpected byte count");
     }
-    const bool ok = exported == 0 || EVP_DigestUpdate(ctx, bytes, exported) == 1;
+    const bool ok = EVP_DigestUpdate(ctx, bytes, exported) == 1;
     OPENSSL_cleanse(bytes, size);
     if (!ok) {
         throw std::runtime_error("Failed to update EVP digest after mpz_export");
@@ -375,11 +373,6 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class &limit)
     // with a miscomputed limit would otherwise silently use constant
     // randomness, and getRandomExponent's redraw-on-zero loop would spin
     // forever. limit == 1 is valid and has the single value 0.
-    //
-    // Zero is a valid return value only for limit == 1 (the single value in
-    // the range [0, 1)). For limit > 1 the function returns a uniform draw
-    // from [0, limit) (i.e. [0, limit) after the initial check maps
-    // limit <= 0 to an exception and limit == 1 to the single value 0).
     if (limit <= ZERO) {
         throw std::invalid_argument("Random limit must be positive");
     }
@@ -752,19 +745,12 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
             result |= static_cast<unsigned char>((len_diff >> (i * 8)) & 0xFF);
         }
 
-        // mpz_sgn returns: 1 if value > 0, 0 if value == 0, -1 if value < 0.
-// Compare signs in constant time: if signs differ, values cannot be equal.
-// a_sgn and b_sgn are int values from mpz_sgn (+1, 0, -1); comparing them
-// directly detects when one value is negative and the other is non-negative.
-// This covers the full sign space including zero, so e.g. a positive value
-// and zero are correctly reported as not equal. This is essential for
-// comparisons whose outcome could leak secret key material (e.g. g^sk == h checks),
-// where a negative zero or positive/negative ambiguity would be exploitable.
+        // mpz_export emits magnitude bytes only, so equal magnitudes with
+        // different signs (-1, 0, 1 per mpz_sgn) must also be distinguished;
+        // fold the sign comparison into the accumulator without branching.
         const int a_sgn = mpz_sgn(a.get_mpz_t());
         const int b_sgn = mpz_sgn(b.get_mpz_t());
-        if (a_sgn != b_sgn) {
-            result |= 1u;
-        }
+        result |= static_cast<unsigned char>(a_sgn != b_sgn);
 
         // The guards wipe the exported secret-derived bytes on every exit
         // path, including a bad_alloc from the second vector's allocation
@@ -857,12 +843,12 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
         throw std::runtime_error("Failed to update EVP digest with protocol fields");
     }
 
-    // A's outer size is framed here as `n`, before the public key. B and D
-    // frame their outer sizes inline below; the placement difference is
-    // cosmetic (the byte stream is unambiguous either way) and the layout
-    // is pinned by the known-answer tests, so it must not change.
-    // One row-hashing loop for A/B/D: identical framing for each matrix
-    // (outer size handled separately below for B/D, and as `n` for A).
+    // Each commitment matrix frames its own outer size (row count) followed
+    // by each row's size and values. A's outer size is framed here before
+    // the public key; B and D frame their actual outer sizes inline below,
+    // so ragged proofs (which computeChallenge accepts by contract) are
+    // framed unambiguously too. The well-formed layout is pinned by the
+    // known-answer tests.
     const auto digestMatrixRows = [&evpCtx](const std::vector<std::vector<mpz_class>> &m) {
         for (const auto &row : m) {
             digestSizeT(evpCtx.get(), row.size());
@@ -872,8 +858,7 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
         }
     };
 
-    size_t n = proof.A.size();
-    digestSizeT(evpCtx.get(), n);
+    digestSizeT(evpCtx.get(), proof.A.size());
 
     hashMpzToDigest(evpCtx.get(), pk.g);
     hashMpzToDigest(evpCtx.get(), pk.h);
@@ -882,12 +867,10 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
 
     digestMatrixRows(proof.A);
 
-    // Hash the outer size of B and D as well as their rows: otherwise an
-    // extra empty row is invisible to the transcript.
-    digestSizeT(evpCtx.get(), n);
+    digestSizeT(evpCtx.get(), proof.B.size());
     digestMatrixRows(proof.B);
 
-    digestSizeT(evpCtx.get(), n);
+    digestSizeT(evpCtx.get(), proof.D.size());
     digestMatrixRows(proof.D);
 
     size_t perm_size = permutation.size();
@@ -1178,93 +1161,11 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
                                         const ShuffleProof &proof, const mpz_class &challenge) const
 {
 
-    // isValidPublicKey() is checked once by verify(); repeating it here would
-    // redo two 100-round Miller-Rabin tests and two full exponentiations.
-    size_t n = input.size();
-
-    if (n != proof.A.size() || n != proof.B.size() || n != proof.D.size()) {
-        return false;
-    }
-    for (size_t i = 0; i < n; ++i) {
-        if (proof.A[i].size() != n || proof.B[i].size() != n || proof.D[i].size() != n) {
-            return false;
-        }
-    }
-
-    if (proof.z1.size() != n || proof.z2.size() != n || proof.z3.size() != n ||
-        proof.z4.size() != n || proof.z5.size() != n || proof.z6.size() != n ||
-        proof.z7.size() != n || proof.z8.size() != n) {
-        return false;
-    }
-
-    for (size_t i = 0; i < n; ++i) {
-        if (proof.z1[i] < ZERO || proof.z1[i] >= pk.q || proof.z2[i] < ZERO ||
-            proof.z2[i] >= pk.q || proof.z3[i] < ZERO || proof.z3[i] >= pk.q ||
-            proof.z4[i] < ZERO || proof.z4[i] >= pk.q || proof.z5[i] < ZERO ||
-            proof.z5[i] >= pk.q || proof.z6[i] < ZERO || proof.z6[i] >= pk.q ||
-            proof.z7[i] < ZERO || proof.z7[i] >= pk.q || proof.z8[i] < ZERO ||
-            proof.z8[i] >= pk.q) {
-            return false;
-        }
-    }
-
-    if (proof.z9 < ZERO || proof.z9 >= pk.q || proof.z10 < ZERO || proof.z10 >= pk.q ||
-        !isSubgroupElement(proof.t, pk) || !isSubgroupElement(proof.u, pk) ||
-        !isSubgroupElement(proof.d, pk)) {
-        return false;
-    }
-
-    // A and B must commit to the same exponent matrix. The row, column and
-    // total responses derived from A must therefore match those derived from
-    // B; otherwise a cheating prover could commit A and B independently.
-    // Every value compared in verifyEquations is public (proof fields and
-    // exponentiations of public values by the public challenge), so plain
-    // == is used here: constantTimeEquals is reserved for comparisons whose
-    // outcome could leak a secret (e.g. cooperativeReveal's g^sk == h check).
-    for (size_t i = 0; i < n; ++i) {
-        if (proof.z5[i] != proof.z8[i] || proof.z6[i] != proof.z7[i]) {
-            return false;
-        }
-    }
-    // z9 and z10 both commit to (challenge × total of all secret exponents).
-    // In honest proofs they are equal since SA == SB; a forged proof may set
-    // them apart to match mismatched A/B commitment totals. This early check
-    // rejects that shape before the heavier checks below (each side is also
-    // checked independently against its own commitment product).
-    if (proof.z9 != proof.z10) {
-        return false;
-    }
-
-    // Validate the ciphertext pairs before the O(n^2) commitment loop: this
-    // is only O(n) Jacobi/range checks and rejects malformed statements
-    // without paying for the matrix scan. a components must be subgroup
-    // members (honest a = g^r); b stays range-checked only because it
-    // carries the message's coset.
-    for (size_t i = 0; i < n; ++i) {
-        if (!isSubgroupElement(input[i].a, pk) || !isValidElement(input[i].b, pk.p) ||
-            !isSubgroupElement(output[i].a, pk) || !isValidElement(output[i].b, pk.p)) {
-            return false;
-        }
-    }
-
-    // Cheap shape/range/equality rejections and ciphertext validation above
-    // run before the O(n^2) commitment loop below, so malformed inputs are
-    // refused in O(n).
-    for (size_t i = 0; i < n; ++i) {
-        for (size_t j = 0; j < n; ++j) {
-            // Honest commitments are powers of g/h, hence subgroup members.
-            // D needs no separate membership test: it must equal A_ij * B_ij
-            // entrywise (see generateCommitments), which also makes D a
-            // subgroup member and leaves it no prover-free choice.
-            if (!isSubgroupElement(proof.A[i][j], pk) || !isSubgroupElement(proof.B[i][j], pk) ||
-                proof.D[i][j] != modMul(proof.A[i][j], proof.B[i][j], pk.p)) {
-                return false;
-            }
-        }
-    }
-
-    // Permutation size/bijection was already checked in verify() before
-    // hashing; verifyEquations assumes it holds.
+    // verify() validates the public key, dimensions, permutation bijection,
+    // value ranges, subgroup membership, and the A/B/D entrywise binding
+    // before hashing the transcript; this function only checks the proof
+    // equations and assumes those preconditions hold.
+    const size_t n = input.size();
 
     // Single-reduction accumulation (as in computeResponses): raw sum, one
     // reduction at the end, instead of n modular divisions.
@@ -1429,7 +1330,9 @@ bool BayerGrothShuffle::verify(const PublicKey &pk, const std::vector<Ciphertext
 
     // Reject dimension mismatches before hashing: computeChallenge walks the
     // full proof, so a hostile proof with huge/ragged matrices would force
-    // hashing work (and memory) far beyond what shuffle() produces.
+    // hashing work (and memory) far beyond what shuffle() produces. Component
+    // value ranges and subgroup membership are validated below, also before
+    // hashing.
     const size_t n = input.size();
     if (permutation.size() != n || proof.A.size() != n || proof.B.size() != n ||
         proof.D.size() != n || proof.z1.size() != n || proof.z2.size() != n ||
@@ -1454,6 +1357,77 @@ bool BayerGrothShuffle::verify(const PublicKey &pk, const std::vector<Ciphertext
                 return false;
             }
             seen[p] = 1;
+        }
+    } catch (...) {
+        return false;
+    }
+
+    // Validate every bounded value before computeChallenge() hashes it.
+    // computeChallenge() deliberately performs no range/shape checks, so
+    // hashing first would let an adversarial proof force digest work and
+    // memory proportional to arbitrary-precision component magnitudes before
+    // a range check rejected them. Every check here is an equation
+    // precondition, so verifyEquations() can rely on it.
+    try {
+        // a components must be order-q subgroup members (honest a = g^r);
+        // b stays range-checked only because it carries the message's coset.
+        for (size_t i = 0; i < n; ++i) {
+            if (!isSubgroupElement(input[i].a, pk) || !isValidElement(input[i].b, pk.p) ||
+                !isSubgroupElement(output[i].a, pk) || !isValidElement(output[i].b, pk.p)) {
+                return false;
+            }
+        }
+
+        for (size_t i = 0; i < n; ++i) {
+            if (proof.z1[i] < ZERO || proof.z1[i] >= pk.q || proof.z2[i] < ZERO ||
+                proof.z2[i] >= pk.q || proof.z3[i] < ZERO || proof.z3[i] >= pk.q ||
+                proof.z4[i] < ZERO || proof.z4[i] >= pk.q || proof.z5[i] < ZERO ||
+                proof.z5[i] >= pk.q || proof.z6[i] < ZERO || proof.z6[i] >= pk.q ||
+                proof.z7[i] < ZERO || proof.z7[i] >= pk.q || proof.z8[i] < ZERO ||
+                proof.z8[i] >= pk.q) {
+                return false;
+            }
+        }
+
+        if (proof.z9 < ZERO || proof.z9 >= pk.q || proof.z10 < ZERO || proof.z10 >= pk.q ||
+            !isSubgroupElement(proof.t, pk) || !isSubgroupElement(proof.u, pk) ||
+            !isSubgroupElement(proof.d, pk)) {
+            return false;
+        }
+
+        // A and B must commit to the same exponent matrix, so the row,
+        // column and total responses derived from A match those derived from
+        // B; otherwise a cheating prover could commit A and B independently.
+        // Every value compared here is public (proof fields and public-key
+        // values), so plain equality is used: constantTimeEquals is reserved
+        // for comparisons whose outcome could leak a secret (e.g.
+        // cooperativeReveal's g^sk == h check).
+        for (size_t i = 0; i < n; ++i) {
+            if (proof.z5[i] != proof.z8[i] || proof.z6[i] != proof.z7[i]) {
+                return false;
+            }
+        }
+        // z9 and z10 both commit to (challenge * total of all secret
+        // exponents). In honest proofs they are equal; a forged proof may set
+        // them apart to match mismatched A/B commitment totals, so reject
+        // that shape before the heavier equation checks.
+        if (proof.z9 != proof.z10) {
+            return false;
+        }
+
+        for (size_t i = 0; i < n; ++i) {
+            for (size_t j = 0; j < n; ++j) {
+                // Honest commitments are powers of g/h, hence subgroup
+                // members. D needs no separate membership test: it must
+                // equal A_ij * B_ij entrywise (see generateCommitments),
+                // which also makes D a subgroup member and leaves it no
+                // prover-free choice.
+                if (!isSubgroupElement(proof.A[i][j], pk) ||
+                    !isSubgroupElement(proof.B[i][j], pk) ||
+                    proof.D[i][j] != modMul(proof.A[i][j], proof.B[i][j], pk.p)) {
+                    return false;
+                }
+            }
         }
     } catch (...) {
         return false;
@@ -1560,10 +1534,10 @@ mpz_class BayerGrothShuffle::modMul(const mpz_class &a, const mpz_class &b,
     if (mod <= ZERO) {
         return mpz_class(0);
     }
-    // Multiply then reduce mod mod. The % operator uses GMP's mpz_mod which
-    // always returns a non-negative result for positive modulus, but we
-    // defensively adjust for the unlikely case of a negative intermediate
-    // resulting from the intermediate product a*b before reduction.
+    // Multiply then reduce mod mod. GMP's C++ % operator maps to mpz_tdiv_r
+    // (truncating remainder), whose result keeps the dividend's sign and can
+    // be negative when a*b is negative; add mod once to normalize into
+    // [0, mod).
     mpz_class result = a * b;
     result %= mod;
     if (result < 0)

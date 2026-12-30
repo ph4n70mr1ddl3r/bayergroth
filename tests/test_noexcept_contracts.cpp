@@ -10,10 +10,11 @@ using namespace BayerGroth;
 
 // The public headers make several noexcept promises that behavior depends
 // on: verify() is noexcept (it must fail closed, never terminate, on OOM),
-// the mod* helpers are noexcept (they return 0 for degenerate moduli
-// instead of throwing), constantTimeEquals is noexcept, the free size
-// estimators are noexcept, KeyPair's move operations are noexcept, and
-// Card's toInt()/isValid() plus the secure-clear helpers are noexcept.
+// the noexcept mod* helpers (modExp/modAdd/modSub/modMul) return 0 for
+// degenerate moduli instead of throwing, constantTimeEquals is noexcept,
+// the free size estimators are noexcept, KeyPair's move operations are
+// noexcept, and Card's toInt()/isValid() plus the secure-clear helpers are
+// noexcept.
 // A signature edit that drops one of these specifiers would silently
 // change that behavior; pin each one here so the change is a deliberate,
 // visible decision.
@@ -31,6 +32,12 @@ int main()
                 "KeyPair move constructor is noexcept");
     ok &= check(std::is_nothrow_move_assignable_v<KeyPair>, "KeyPair move assignment is noexcept");
     ok &= check(std::is_nothrow_destructible_v<KeyPair>, "KeyPair destructor is noexcept");
+
+    ok &= check(!std::is_copy_constructible_v<CardShuffle::TwoPlayerCardShuffle> &&
+                    !std::is_copy_assignable_v<CardShuffle::TwoPlayerCardShuffle> &&
+                    !std::is_move_constructible_v<CardShuffle::TwoPlayerCardShuffle> &&
+                    !std::is_move_assignable_v<CardShuffle::TwoPlayerCardShuffle>,
+                "TwoPlayerCardShuffle is neither copyable nor movable");
 
     const mpz_class one(1);
     const mpz_class two(2);

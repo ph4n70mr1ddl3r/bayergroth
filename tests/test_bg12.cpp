@@ -158,7 +158,7 @@ int main()
     std::cout << "  - Commitment matrix A = g^S, B = h^S" << std::endl;
     std::cout << "  - Challenge-response proof (z1-z10)" << std::endl;
     std::cout << "  - Product-form verification" << std::endl;
-    std::cout << "  - Zero-knowledge shuffle proof" << std::endl;
+    std::cout << "  - Shuffle proof bound to a verifier-supplied permutation" << std::endl;
 
     return (valid && decrypt_ok && all_ok) ? 0 : 1;
 }

@@ -144,11 +144,11 @@ class ScopedRngWipe {
 // Wipe capacity to cover any reserved-but-unused elements.
 void wipePermutation(std::vector<size_t> &permutation) noexcept
 {
-    if (permutation.capacity() > 0) {
+    if (permutation.capacity() > 0 && permutation.data() != nullptr) {
         OPENSSL_cleanse(permutation.data(),
                         static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
-        permutation.clear();
     }
+    permutation.clear();
 }
 
 void wipeShuffleHistory(std::vector<ShuffleRound> &history) noexcept
@@ -257,21 +257,31 @@ void TwoPlayerCardShuffle::initializePlayers(const std::string &player1Name,
     keyPair2.pk.p = keyPair1.pk.p;
     keyPair2.pk.q = keyPair1.pk.q;
     keyPair2.pk.g = keyPair1.pk.g;
-    // h2 = g^sk2 can only degenerate to 1 when sk2 == 0 (mod q), so drawing
-    // sk2 > 1 suffices; the joint-key identity check in
-    // verifyKeyCompatibility() remains the backstop.
+    // Draw sk2 > 1 (sk2 == 0 gives h2 == 1; sk2 == 1 gives h2 == g) and
+    // reject the negligible joint-key degeneracies h1*h2 == 1 or g, which
+    // would make the joint key unusable/insecure (isValidPublicKey() rejects
+    // h == 1 and h == g). verifyKeyCompatibility() remains the backstop.
     mpz_class sk2_candidate;
     // Guard the candidate from birth: it becomes player 2's secret key, so
     // the copy that stays behind after copying it into keyPair2.sk must be
     // wiped on every exit path (including a throw from generateRandomNumber
     // on a later iteration -- assignment happens before the re-draw).
     const ScopedSecureClear sk2_guard(sk2_candidate);
+    mpz_class h2_candidate;
+    mpz_class joint_h_candidate;
     do {
-        sk2_candidate = shuffler.generateRandomNumber(keyPair2.pk.q);
-    } while (sk2_candidate <= mpz_class(1));
+        // Wipe the previous attempt's candidate before mpz_class move-assignment
+        // swaps its limbs into an unguarded temporary.
+        secureClearMpz(sk2_candidate);
+        do {
+            sk2_candidate = shuffler.generateRandomNumber(keyPair2.pk.q);
+        } while (sk2_candidate <= mpz_class(1));
+        h2_candidate = shuffler.modExp(keyPair2.pk.g, sk2_candidate, keyPair2.pk.p);
+        joint_h_candidate = shuffler.modMul(keyPair1.pk.h, h2_candidate, keyPair2.pk.p);
+    } while (joint_h_candidate == mpz_class(1) || joint_h_candidate == keyPair2.pk.g);
     keyPair2.sk = sk2_candidate;
     secureClearMpz(sk2_candidate);
-    keyPair2.pk.h = shuffler.modExp(keyPair2.pk.g, keyPair2.sk, keyPair2.pk.p);
+    keyPair2.pk.h = h2_candidate;
 
     if (!verifyKeyCompatibility(keyPair1, keyPair2)) {
         throw std::runtime_error("Player key incompatibility detected");
@@ -383,6 +393,10 @@ void TwoPlayerCardShuffle::player1Shuffle()
 
     const size_t n = deckState.encryptedCards.size();
     std::vector<size_t> permutation;
+    // Guard the secret permutation from birth so every exit path (including
+    // a throw from shuffle() below) wipes it; the moved-from copy is also
+    // wiped right after it is handed to the round history.
+    const ScopedSecureClearPermutation permutation_guard(permutation);
     {
         // Wipe the MT state immediately after the draw (and if it throws), so
         // the secret permutation's state encoding does not outlive this block.
@@ -390,8 +404,9 @@ void TwoPlayerCardShuffle::player1Shuffle()
         reseedFromCSPRNG(player1.rng);
         permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
     }
-    // so it must be wiped on every exit path, not left in the freed vector
-    // when shuffle() throws after the draws.
+    // The re-encryption randomness is secret exponent material: guard it so
+    // a throw from shuffle() (after the draws) wipes it instead of leaving
+    // it in the freed heap buffer.
     std::vector<mpz_class> reencryptionRand;
     reencryptionRand.reserve(n);
     const ScopedSecureClearVector rand_guard(reencryptionRand);
@@ -422,14 +437,10 @@ void TwoPlayerCardShuffle::player1Shuffle()
                   "ShuffleRound push_back must not throw after moving the deck");
     deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
     round.permutation = std::move(permutation);
-    // Securely wipe the secret permutation now that it has been moved into the round history.
-    // The moved-from vector may have unspecified state, so we always attempt to
-    // cleanse its allocated capacity to prevent secret data from lingering in memory.
-    if (permutation.capacity() > 0 && permutation.data() != nullptr) {
-        OPENSSL_cleanse(permutation.data(),
-                        static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
-    }
-    permutation.clear();
+    // The moved-from vector may still hold secret permutation data (its
+    // state is unspecified after the move); wipe it now, while
+    // permutation_guard above remains the throw-path safety net.
+    wipePermutation(permutation);
     round.inputCards = std::move(deckState.encryptedCards);
     deckState.shuffleHistory.push_back(std::move(round));
 
@@ -489,6 +500,10 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     std::cout << "Shuffling deck..." << std::endl;
     const size_t n = deckState.encryptedCards.size();
     std::vector<size_t> permutation;
+    // Guard the secret permutation from birth so every exit path (including
+    // a throw from shuffle() below) wipes it; the moved-from copy is also
+    // wiped right after it is handed to the round history.
+    const ScopedSecureClearPermutation permutation_guard(permutation);
     {
         // Wipe the MT state immediately after the draw (and if it throws), so
         // the secret permutation's state encoding does not outlive this block.
@@ -496,6 +511,9 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
         reseedFromCSPRNG(player2.rng);
         permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
     }
+    // The shuffle randomness is secret exponent material: guard it so a
+    // throw from shuffle() (after the draws) wipes it instead of leaving it
+    // in the freed heap buffer.
     std::vector<mpz_class> shuffleRand;
     shuffleRand.reserve(n);
     const ScopedSecureClearVector rand_guard(shuffleRand);
@@ -518,14 +536,10 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
                   "ShuffleRound push_back must not throw after moving the deck");
     deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
     round.permutation = std::move(permutation);
-    // Securely wipe the secret permutation now that it has been moved into the round history.
-    // The moved-from vector may have unspecified state, so we always attempt to
-    // cleanse its allocated capacity to prevent secret data from lingering in memory.
-    if (permutation.capacity() > 0 && permutation.data() != nullptr) {
-        OPENSSL_cleanse(permutation.data(),
-                        static_cast<size_t>(permutation.capacity() * sizeof(size_t)));
-    }
-    permutation.clear();
+    // The moved-from vector may still hold secret permutation data (its
+    // state is unspecified after the move); wipe it now, while
+    // permutation_guard above remains the throw-path safety net.
+    wipePermutation(permutation);
     round.inputCards = std::move(deckState.encryptedCards);
     deckState.shuffleHistory.push_back(std::move(round));
 
@@ -604,6 +618,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     const ScopedSecureClear g_check1_guard(g_check1);
     g_check1 = shuffler.modExp(joint.g, player1.keyPair.sk, joint.p);
     const bool p1_correct = shuffler.constantTimeEquals(g_check1, player1.keyPair.pk.h);
+    secureClear(g_check1);
     if (!p1_correct) {
         std::cout << "ERROR: Player 1's secret key does not match their public key!" << std::endl;
         return false;
@@ -612,6 +627,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     const ScopedSecureClear g_check2_guard(g_check2);
     g_check2 = shuffler.modExp(joint.g, player2.keyPair.sk, joint.p);
     const bool p2_correct = shuffler.constantTimeEquals(g_check2, player2.keyPair.pk.h);
+    secureClear(g_check2);
     if (!p2_correct) {
         std::cout << "ERROR: Player 2's secret key does not match their public key!" << std::endl;
         return false;
@@ -731,18 +747,20 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &key
     // reveal checks, so every exit path wipes them; clear them again as soon
     // as both comparisons are done.
     mpz_class h1_g1, h2_g2;
-    mpz_powm(h1_g1.get_mpz_t(), pk1.g.get_mpz_t(), keyPair1.sk.get_mpz_t(), pk1.p.get_mpz_t());
-    mpz_powm(h2_g2.get_mpz_t(), pk2.g.get_mpz_t(), keyPair2.sk.get_mpz_t(), pk2.p.get_mpz_t());
     const ScopedSecureClear h1_g1_guard(h1_g1);
     const ScopedSecureClear h2_g2_guard(h2_g2);
+    mpz_powm(h1_g1.get_mpz_t(), pk1.g.get_mpz_t(), keyPair1.sk.get_mpz_t(), pk1.p.get_mpz_t());
+    mpz_powm(h2_g2.get_mpz_t(), pk2.g.get_mpz_t(), keyPair2.sk.get_mpz_t(), pk2.p.get_mpz_t());
     bool h1_matches = shuffler.constantTimeEquals(h1_g1, pk1.h);
     bool h2_matches = shuffler.constantTimeEquals(h2_g2, pk2.h);
     secureClear(h1_g1, h2_g2);
 
-    // The joint key h_joint = h1*h2 must not be the identity: otherwise
-    // encryption under the joint key would be m * 1 = m (plaintext).
+    // The joint key h_joint = h1*h2 must not be the identity (otherwise
+    // encryption under the joint key would be m * 1 = m, plaintext) nor g
+    // (which would mean the joint secret key is 1, which is publicly
+    // derivable). isValidPublicKey() rejects both h == 1 and h == g.
     const mpz_class h_joint = shuffler.modMul(pk1.h, pk2.h, pk1.p);
-    const bool joint_h_valid = h_joint != mpz_class(1);
+    const bool joint_h_valid = h_joint != mpz_class(1) && h_joint != pk1.g;
 
     bool compatible = p_match && q_match && g_match && g1_order && g2_order && g1_in_range &&
                       g2_in_range && h1_matches && h2_matches && joint_h_valid;
@@ -769,7 +787,7 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &key
         std::cout << "ERROR: Player 2's secret key does not match their public key" << std::endl;
     }
     if (!joint_h_valid) {
-        std::cout << "ERROR: Joint public key h is the identity" << std::endl;
+        std::cout << "ERROR: Joint public key h is degenerate (equals 1 or g)" << std::endl;
     }
 
     if (compatible) {

@@ -71,17 +71,33 @@ class TwoPlayerCardShuffle {
     explicit TwoPlayerCardShuffle(int securityParam = 256);
     ~TwoPlayerCardShuffle() noexcept;
 
-    // Copy operations deleted: key pairs and RNG state must not be shared
-    // or copied across instances; use move semantics if ownership transfer
-    // is needed.
+    // Copy and move operations deleted: key pairs and RNG state must not be
+    // shared or transferred across instances; construct in place.
     TwoPlayerCardShuffle(const TwoPlayerCardShuffle &) = delete;
     TwoPlayerCardShuffle &operator=(const TwoPlayerCardShuffle &) = delete;
+    TwoPlayerCardShuffle(TwoPlayerCardShuffle &&) = delete;
+    TwoPlayerCardShuffle &operator=(TwoPlayerCardShuffle &&) = delete;
 
+    // Generates compatible key pairs for both players and replaces any
+    // existing players. Drops the current deck and shuffle history (a deck
+    // under the old joint key is undecryptable) and re-locks reveal.
     void initializePlayers(const std::string &player1Name, const std::string &player2Name);
+    // Deals DECK_SIZE freshly encrypted cards under the joint public key,
+    // resetting shuffle history and re-locking reveal. Throws
+    // std::runtime_error if initializePlayers() has not run.
     void setupDeck();
+    // Player 1 shuffles the current deck with a proof. Throws
+    // std::runtime_error before setupDeck(), out of turn, or on an
+    // unverified player-2 deck (player1Verify() must run first).
     void player1Shuffle();
+    // Verifies player 1's latest round and then shuffles. Returns false on
+    // failure or an out-of-order call.
     [[nodiscard]] bool player2VerifyAndShuffle();
+    // Verifies player 2's latest round and unlocks cooperativeReveal();
+    // re-callable, returns false on failure or an out-of-order call.
     [[nodiscard]] bool player1Verify();
+    // Reveals one position; returns false until player1Verify() has
+    // succeeded for the current deck state or for an out-of-range position.
     [[nodiscard]] bool cooperativeReveal(int position, Card &card);
     // Reveals positions in order, stopping at the first failed reveal;
     // returns true iff every position was revealed. Prints progress to

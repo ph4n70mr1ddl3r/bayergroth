@@ -50,10 +50,12 @@ int main()
                     "empty transcript challenge matches the 8-byte framing spec");
     }
     {
+        // A has one row; B and D are empty and frame their own (zero) outer
+        // sizes, not A's row count.
         ShuffleProof proof;
         proof.A = {{mpz_class(5)}};
         const mpz_class c = shuffler.computeChallenge(toyPk(), {}, {}, {}, proof);
-        ok &= check(c == mpz_class(991131), "single-entry transcript challenge matches the spec");
+        ok &= check(c == mpz_class(589457), "single-entry transcript challenge matches the spec");
     }
     {
         // A value just over the 128-byte stack buffer in hashMpzToDigest
@@ -65,7 +67,7 @@ int main()
         proof.A = {{big}};
         const mpz_class c = shuffler.computeChallenge(toyPk(), {}, {}, {}, proof);
         ok &=
-            check(c == mpz_class(482840), "oversized-entry transcript challenge matches the spec");
+            check(c == mpz_class(409293), "oversized-entry transcript challenge matches the spec");
     }
     {
         const std::vector<size_t> perm = {0x01020304ULL, 0, 42};
@@ -82,9 +84,11 @@ int main()
         const std::vector<Ciphertext> input = {{mpz_class(0), mpz_class(-256)},
                                                {mpz_class(7), mpz_class(2)}};
         const std::vector<Ciphertext> output = {{mpz_class(7), mpz_class(0)}};
+        // D has two rows while A and B each have one: this case also pins
+        // that D frames its own outer size (2), not A's row count (1).
         const std::vector<size_t> perm = {0x01020304ULL, 42};
         const mpz_class c = shuffler.computeChallenge(pk, input, output, perm, proof);
-        ok &= check(c == mpz_class(271367), "mixed transcript challenge matches the spec");
+        ok &= check(c == mpz_class(156947), "mixed transcript challenge matches the spec");
     }
 
     // The one precondition computeChallenge() does enforce is q > 1: the
