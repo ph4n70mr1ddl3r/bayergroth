@@ -40,7 +40,7 @@ struct Card {
 struct Player {
     std::string name;
     BayerGroth::KeyPair keyPair;
-    // Draws this player's secret permutation; reseeded from the OS CSPRNG
+    // Draws this player's shuffle permutation; reseeded from the OS CSPRNG
     // immediately before every shuffle (see card_shuffle_protocol.cpp).
     std::mt19937_64 rng{};
 };
@@ -49,8 +49,10 @@ struct ShuffleRound {
     // 0 for player 1's shuffle, 1 for player 2's.
     int playerIndex;
     BayerGroth::ShuffleProof proof;
-    // The shuffler's own permutation, kept locally (never inside the proof)
-    // so the other player can verify against the claimed permutation.
+    // The shuffler's own permutation, kept out of the proof so the other
+    // player can verify against the claimed permutation. The verifier must
+    // be given the claim to run verify(), so the claim is disclosed to that
+    // verifier (see the README limitations).
     std::vector<size_t> permutation;
     // The deck this round shuffled. The round's output is the next round's
     // inputCards, or deckState.encryptedCards for the latest round (verified
@@ -100,7 +102,8 @@ class TwoPlayerCardShuffle {
     // unverified player-2 deck (player1Verify() must run first).
     void player1Shuffle();
     // Verifies player 1's latest round and then shuffles. Returns false on
-    // failure or an out-of-order call.
+    // verification failure or an out-of-order call; exceptions raised by the
+    // shuffle step propagate.
     [[nodiscard]] bool player2VerifyAndShuffle();
     // Verifies player 2's latest round and unlocks cooperativeReveal();
     // re-callable, returns false on failure or an out-of-order call.

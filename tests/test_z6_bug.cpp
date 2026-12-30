@@ -48,6 +48,19 @@ int main()
                     "z6 forced to the row value (z5) is rejected");
     }
 
+    // Keep the z6 == z7 A/B consistency intact and shift both column
+    // responses together: the rejection must come from the column-product
+    // equations, not only from the earlier z6 == z7 equality guard.
+    {
+        ShuffleProof bad = proof;
+        bad.z6[0] = (bad.z6[0] + mpz_class(1)) % pk.q;
+        bad.z7[0] = bad.z6[0];
+        ok &= check(bad.z6[0] == bad.z7[0] && bad.z6[0] != proof.z6[0],
+                    "setup: shifted z6/z7 remain equal and differ from the honest value");
+        ok &= check(!bg12.verify(pk, input, output, permutation, bad),
+                    "equally shifted z6/z7 (column responses) is rejected");
+    }
+
     std::cout << (ok ? "All z6-bug tests passed" : "z6-bug tests FAILED") << std::endl;
     return ok ? 0 : 1;
 }

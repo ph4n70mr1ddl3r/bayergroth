@@ -48,7 +48,7 @@ int main()
 
         std::cout << "\n\n=== Cooperative Reveal Phase ===" << std::endl;
         std::cout << "Both players must cooperate to reveal any card." << std::endl;
-        std::cout << "This ensures neither player knows the deck order alone." << std::endl;
+        std::cout << "Neither player alone holds both decryption shares." << std::endl;
 
         const auto revealStart = std::chrono::high_resolution_clock::now();
         // Deliberately not revealAllCards(): the demo wants to verify the
@@ -103,7 +103,7 @@ int main()
         std::cout << "3. Alice shuffled the deck and produced a proof" << std::endl;
         std::cout << "4. Bob verified Alice's shuffle, then shuffled again" << std::endl;
         std::cout << "5. Alice verified Bob's shuffle" << std::endl;
-        std::cout << "6. Neither player knows the card order alone" << std::endl;
+        std::cout << "6. Neither player alone can decrypt the cards" << std::endl;
         std::cout << "7. Cards were cooperatively revealed using threshold decryption" << std::endl;
     } catch (const std::exception &e) {
         std::cerr << "Error: " << e.what() << std::endl;

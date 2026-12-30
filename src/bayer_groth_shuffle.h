@@ -103,8 +103,8 @@ class BayerGrothShuffle {
     // randomness[i] domain is [0, q); requires 1 <= input.size() <= 1000,
     // permutation to be a bijection of [0, n), and every input a-component
     // to be in the order-q subgroup (b-components are only range-checked in
-    // [1, p)). Fills `proof` on success. Throws std::invalid_argument on
-    // any violation.
+    // [1, p)). Fills `proof` on success (it does not contain the permutation)
+    // and leaves `proof` unchanged if the call throws.
     [[nodiscard]] std::vector<Ciphertext> shuffle(const PublicKey &pk,
                                                   const std::vector<Ciphertext> &input,
                                                   const std::vector<mpz_class> &randomness,
@@ -121,22 +121,23 @@ class BayerGrothShuffle {
                               const std::vector<size_t> &permutation,
                               const ShuffleProof &proof) const noexcept;
 
-    // Raw Fiat-Shamir transcript hash. Deliberately performs NO key-size or
-    // shape validation (only q > 1 is required) so tests and forgery
-    // experiments can drive it with toy keys and ragged proofs; verify()
-    // validates the key and every proof dimension before calling it
-    // internally. Do not treat a direct call's result as evidence that the
-    // supplied key/proof is well formed -- use verify() for that.
+    // Raw Fiat-Shamir transcript hash. Deliberately performs NO key, shape,
+    // range, or subgroup validation (only q > 1 is required) so tests and
+    // forgery experiments can drive it with toy keys and ragged or
+    // out-of-range proofs; verify() validates the key and every shape/range
+    // check before calling it internally. Do not treat a direct call's result
+    // as evidence that the supplied key/proof is well formed -- use verify()
+    // for that.
     [[nodiscard]] mpz_class computeChallenge(const PublicKey &pk,
                                              const std::vector<Ciphertext> &input,
                                              const std::vector<Ciphertext> &output,
                                              const std::vector<size_t> &permutation,
                                              const ShuffleProof &proof) const noexcept(false);
 
-    // All mod* helpers return the canonical residue in [0, mod). modExp
-    // returns 0 for a negative exponent or a modulus <= 1; modAdd/modSub/
-    // modMul return 0 for a non-positive modulus instead of trapping.
-    // modInv/modDiv throw on invalid input instead (see below).
+    // For mod > 1, the mod* helpers return the canonical residue in [0, mod).
+    // modExp returns 0 for a negative exponent or a modulus <= 1;
+    // modAdd/modSub/modMul return 0 for a non-positive modulus instead of
+    // trapping. modInv/modDiv throw on invalid input instead (see below).
     [[nodiscard]] static mpz_class modExp(const mpz_class &base, const mpz_class &exp,
                                           const mpz_class &mod) noexcept;
     // Modular inverse of a modulo mod, normalized to [0, mod). Throws

@@ -14,15 +14,18 @@ from the paper's fully permutation-hiding protocol). Project/package name:
 - **Shuffle proof**: `shuffle()` produces a proof that the output is a
   re-encrypted permutation of the input; `verify()` checks it against an
   explicit permutation claim supplied by the verifier.
-- **The permutation is not part of the proof.** Publishing it would reveal
-  exactly what the shuffle hides, so the proof carries only the commitment
-  matrices (`A`, `B`, `D`), the challenge-response values (`z1`..`z10`, `t`,
-  `u`, `d`), and nothing about the permutation. The verifier passes the
-  permutation it wants checked to `verify()`.
+- **The permutation is not part of the proof.** The proof carries only the
+  commitment matrices (`A`, `B`, `D`), the challenge-response values
+  (`z1`..`z10`, `t`, `u`, `d`), and nothing about the permutation. The
+  verifier passes the permutation it wants checked to `verify()`; because
+  that claim is a verifier input, this check does not hide the permutation
+  from a verifier that learns the claim (see *Limitations*).
 - **Two-player demo**: `apps/main.cpp` and `src/card_shuffle_protocol.{h,cpp}`
   implement a joint-key card shuffle. Both players shuffle with proofs, each
   verifies the other, and cards are revealed only by combining decryption
-  shares (`a^sk1` and `a^sk2`) — neither player alone knows the order.
+  shares (`a^sk1` and `a^sk2`) — neither player alone can decrypt a card.
+  (Verifying a round needs its permutation claim, which is therefore disclosed
+  to the verifying player; see *Limitations*.)
 - **Fiat-Shamir challenge**: SHA-512 over a domain-separated, length-framed
   transcript of the public key, commitments, permutation claim, and both
   ciphertext lists, reduced modulo `q`.
@@ -42,30 +45,41 @@ Limitations — read before relying on this:
 
 - **Educational/research code, not audited and not for production use.**
 - The proof as implemented is a *verifier-supplied permutation* check: it
-  shows the output matches the claimed permutation, which is the right shape
-  for the two-player protocol (each player verifies the other's claimed
-  shuffle). It is not a drop-in replacement for the paper's fully
-  permutation-hiding public-coin protocol.
+  shows the output matches the claimed permutation, and the verifier must be
+  given that claim to run `verify()`. It is therefore not permutation-hiding
+  and is not a drop-in replacement for the paper's fully permutation-hiding
+  public-coin protocol. In the two-player demo each player verifies the
+  other's round using that round's permutation, so a player who receives the
+  other's claim can combine it with their own permutation to reconstruct the
+  deck order; what the demo still protects is that no card can be decrypted
+  without both players' shares.
+- The proof is not zero-knowledge either: the responses let a verifier
+  recover the shuffle's re-encryption exponents. For output position `i`,
+  `input_rand = z2[permutation[i]] - z5[permutation[i]]` (mod `q`) is the
+  input-side exponent and `z1[i] - challenge * input_rand` (mod `q`) is the
+  output-side exponent; `z3`/`z4` also expose commitment exponents. Treat it
+  as a correctness/binding check for a claimed permutation, not as a private
+  shuffle argument.
 - Randomness comes from OpenSSL `RAND_bytes` (with a `/dev/urandom`
   fallback). Permutations go through `generatePermutation(n, rng)` with a
   caller-supplied `std::mt19937_64`: in the card protocol the permutation
-  is secret, so the protocol reseeds that RNG from the CSPRNG immediately
-  before every shuffle — a long-lived MT19937 state is predictable from
-  its output, and determinism/recordability is only a feature for
-  non-secret permutations.
+  must stay unpredictable, so the protocol reseeds that RNG from the CSPRNG
+  immediately before every shuffle — a long-lived MT19937 state is
+  predictable from its output, and determinism/recordability is only a
+  feature for non-secret permutations.
 - Modular helpers normalize into `[0, mod)`; `modAdd`/`modSub`/`modMul`
   return `0` for a non-positive modulus instead of trapping; `modExp` returns
   `0` for a negative exponent or a modulus `≤ 1` instead of trapping, while
   `modInv` throws `std::invalid_argument` for a zero argument, `modDiv`
   throws it for a zero divisor, and both throw `std::invalid_argument` for a
   non-positive modulus and `std::runtime_error` when no inverse exists.
-- In the two-player demo, both players run in one process, so the secrecy
-  argument ("neither player knows the order") assumes the players do not
-  share memory. A real deployment must split the players across processes
-  and only exchange ciphertexts, proofs, and decryption shares. Within the
-  demo's state machine, reveal is gated on a successful final verification
-  (`player1Verify()`), but that gate is local bookkeeping, not a substitute
-  for the split-process boundary.
+- In the two-player demo, both players run in one process, so the protocol
+  state and permutations are shared memory. A real deployment must split the
+  players across processes and exchange only ciphertexts, proofs, the
+  permutation claims needed by `verify()`, and decryption shares (noting the
+  disclosure consequence above). Within the demo's state machine, reveal is
+  gated on a successful final verification (`player1Verify()`), but that
+  gate is local bookkeeping, not a substitute for the split-process boundary.
 - Randomness values passed explicitly to `reEncrypt`/`shuffle` are *not*
   checked for reuse — identical values are the caller's responsibility.
   (`encrypt` takes no randomness parameter: it always draws fresh randomness
@@ -101,8 +115,8 @@ Limitations — read before relying on this:
 - `BayerGrothShuffle` instances memoize the last validated public key, so an
   instance is not thread-safe for concurrent validation. `shuffle` is
   additionally not thread-safe on a single instance if the same
-  `ShuffleProof` object is written concurrently from two threads (the proof
-  matrices are caller-owned scratch space). Each thread should use its own
+  `ShuffleProof` object is passed concurrently from two threads (the final
+  proof assignment races). Each thread should use its own
   `BayerGrothShuffle` instance and proof object.
 
 ## Building
@@ -207,14 +221,15 @@ raw transcript hash that deliberately performs no key-size validation, only
   `[1, p)`), `permutation` must be a bijection of `[0, n)`, and
   `1 ≤ n ≤ 1000`; any violation throws `std::invalid_argument` (`verify()`
   instead returns `false` for empty/oversized or malformed inputs, mirroring
-  the cap). Fills `proof` (which does not contain the permutation).
+  the cap). Fills `proof` (which does not contain the permutation) on success
+  and leaves `proof` unchanged if the call throws.
 - `verify(pk, input, output, permutation, proof)` → `bool`
 - `computeChallenge(pk, input, output, permutation, proof)` → Fiat-Shamir
-  challenge. Raw transcript hash: requires only `q > 1` and performs no
-  key-size or proof-shape validation (so tests can drive it with toy keys and
-  ragged proofs); `verify()` validates the key (and every shape check)
-  before calling it internally. Also used by tests
-  that forge proofs from scratch.
+  challenge. Raw transcript hash: requires only `q > 1` and performs no key,
+  shape, range, or subgroup validation (so tests can drive it with toy keys
+  and ragged or out-of-range proofs); `verify()` validates the key and every
+  shape/range check before calling it internally. Also used by tests that
+  forge proofs from scratch.
 - `generateRandomNumber(limit)` → uniform draw from `[0, limit)` (the same
   CSPRNG draw as the static `getSecureRandom(limit)`, as an instance
   method; throws `std::invalid_argument` for `limit ≤ 0`, `limit == 1`
@@ -254,7 +269,8 @@ forwarded to the internal shuffler) state machine:
 / `revealAllCards()` (reveals all positions in order, stopping at the first
 failure; returns `bool`: true iff every position was revealed).
 Revealing is refused until `player1Verify()` has succeeded for the current
-deck state; any new shuffle — or a fresh `setupDeck()` — re-locks it.
+deck state; any new shuffle, a fresh `setupDeck()`, or re-initializing the
+players re-locks it.
 Once player 2 has shuffled, `player1Shuffle()` also refuses to start another
 round until `player1Verify()` has verified player 2's latest round, so an
 unverified player-2 deck cannot be laundered through a later proven shuffle.

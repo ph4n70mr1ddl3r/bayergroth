@@ -89,13 +89,13 @@ class CSPRNGSeedSequence {
 };
 
 // (Re)seeds an mt19937_64 from the OS CSPRNG. The card protocol's
-// permutations are secrets, and mt19937_64 output is predictable from its
-// state (312 64-bit outputs, or 624 32-bit words, recover it), so a
-// long-lived RNG seeded once at construction would eventually leak later
-// shuffles. Reseeding before every shuffle bounds the exposure to a single
-// permutation. The drawn bytes are wiped immediately after seeding, and the
-// expansion sequence wipes its own state too, so neither copy survives a
-// throw.
+// permutations must stay unpredictable (they are only disclosed as the
+// verifier's claim), and mt19937_64 output is predictable from its state
+// (312 64-bit outputs, or 624 32-bit words, recover it), so a long-lived RNG
+// seeded once at construction would eventually leak later shuffles.
+// Reseeding before every shuffle bounds the exposure to a single permutation.
+// The drawn bytes are wiped immediately after seeding, and the expansion
+// sequence wipes its own state too, so neither copy survives a throw.
 void reseedFromCSPRNG(std::mt19937_64 &rng)
 {
     static constexpr size_t SEED_BYTES = 32;
@@ -138,10 +138,10 @@ class ScopedRngWipe {
     std::mt19937_64 &rng_;
 };
 
-// The permutations are secret (revealing one reveals the shuffle order), so
-// wipe their storage before clearing/freeing the vector instead of leaving
-// the order behind in freed heap memory. noexcept: called from destructors.
-// Wipe capacity to cover any reserved-but-unused elements.
+// The permutations are sensitive shuffle data (revealing one reveals the
+// shuffle order), so wipe their storage before clearing/freeing the vector
+// instead of leaving the order behind in freed heap memory. noexcept: called
+// from destructors. Wipe capacity to cover any reserved-but-unused elements.
 void wipePermutation(std::vector<size_t> &permutation) noexcept
 {
     if (permutation.capacity() > 0 && permutation.data() != nullptr) {
@@ -234,7 +234,7 @@ TwoPlayerCardShuffle::~TwoPlayerCardShuffle() noexcept
     // KeyPair's destructor already clears sk; this is belt-and-braces in case
     // a member keypair is ever destroyed out from under us.
     secureClear(player1.keyPair.sk, player2.keyPair.sk);
-    // The stored permutations are secret shuffle orders: wipe them before
+    // The stored permutations are sensitive shuffle orders: wipe them before
     // member destruction frees their heap storage.
     wipeShuffleHistory(deckState.shuffleHistory);
     // Belt-and-braces overwrite of both engine states (each draw already
@@ -542,7 +542,7 @@ bool TwoPlayerCardShuffle::player1Verify()
     }
     std::cout << "Verification successful!" << std::endl;
     std::cout << "\n*** Both players have verified the shuffle ***" << std::endl;
-    std::cout << "*** Neither player knows the card order ***" << std::endl;
+    std::cout << "*** Neither player alone can decrypt the cards ***" << std::endl;
     std::cout << "*** Cards must be cooperatively revealed ***" << std::endl;
 
     // Unlock cooperativeReveal() for this deck state.

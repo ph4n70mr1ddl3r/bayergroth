@@ -15,11 +15,12 @@ endif()
 
 # Off by default for end users; CI turns it on for the GCC job so a new
 # warning fails that job instead of rotting silently (warnings are still
-# printed in every configuration). Only the GCC CI job enables it: the
-# clang job's compiler is unpinned, and a future clang release adding a
-# new warning category would break CI on an unrelated change.
+# printed in every configuration). The option applies to both GCC and Clang,
+# but the clang CI job does not enable it: that job's compiler is unpinned,
+# and a future clang release adding a new warning category would break CI on
+# an unrelated change.
 option(BG12_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
-if(BG12_WARNINGS_AS_ERRORS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+if(BG12_WARNINGS_AS_ERRORS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Werror)
 endif()
 

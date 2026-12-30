@@ -1110,6 +1110,11 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
         output[i] = std::move(ct);
     }
 
+    // Build the proof locally and commit it to the caller's object only on
+    // success: a throw from any generation step (e.g. a CSPRNG failure) must
+    // not leave a half-written proof behind in caller-owned state.
+    ShuffleProof localProof;
+
     // S is a local secret (the commitment exponents): wipe it when this
     // scope exits on *every* path, including a computeChallenge() or
     // computeResponses() failure -- clearing only on the success path below
@@ -1119,9 +1124,9 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
     // partially filled exponents instead of leaving them in freed heap.
     std::vector<std::vector<mpz_class>> S_matrix;
     const ScopedSecureClearMatrix s_guard(S_matrix);
-    generateCommitments(pk, n, proof, S_matrix);
+    generateCommitments(pk, n, localProof, S_matrix);
 
-    mpz_class challenge = computeChallenge(pk, input, output, permutation, proof);
+    mpz_class challenge = computeChallenge(pk, input, output, permutation, localProof);
 
     mpz_class sum_output_rand;
     const ScopedSecureClear sum_output_guard(sum_output_rand);
@@ -1139,15 +1144,16 @@ std::vector<Ciphertext> BayerGrothShuffle::shuffle(const PublicKey &pk,
     const ScopedSecureClear expected_sum_guard(expected_sum_z1);
     expected_sum_z1 = modAdd(sum_output_rand, modMul(challenge, sum_input_rand, pk.q), pk.q);
 
-    computeResponses(pk, S_matrix, randomness, outputRand, permutation, challenge, proof);
+    computeResponses(pk, S_matrix, randomness, outputRand, permutation, challenge, localProof);
     // S_matrix is wiped by s_guard when this function returns.
 
     // The honest z1[i] = outputRand[i] + challenge*inputRand[perm[i]] already
     // sum to expected_sum_z1 over i (the permutation is a bijection, so
     // summing inputRand[perm[i]] gives sum_input_rand): no z1 adjustment is
     // needed, and t/u commit to that sum directly.
-    proof.t = modExp(pk.g, expected_sum_z1, pk.p);
-    proof.u = modExp(pk.h, expected_sum_z1, pk.p);
+    localProof.t = modExp(pk.g, expected_sum_z1, pk.p);
+    localProof.u = modExp(pk.h, expected_sum_z1, pk.p);
+    proof = std::move(localProof);
 
     return output;
 }

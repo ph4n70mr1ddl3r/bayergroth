@@ -77,7 +77,7 @@ add_test(
     NAME bg12_install_prefix_guard_test
     COMMAND ${CMAKE_COMMAND}
         ${BG12_GUARD_FORWARD_ARGS}
-        -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/install_prefix_guard_work
         -P ${CMAKE_CURRENT_SOURCE_DIR}/test_install_prefix_guard.cmake
 )

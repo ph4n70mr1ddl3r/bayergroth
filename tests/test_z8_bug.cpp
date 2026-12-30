@@ -46,6 +46,19 @@ int main()
                     "corrupted z8 (B row binding) is rejected");
     }
 
+    // Keep the z5 == z8 A/B consistency intact and shift both row responses
+    // together: the rejection must come from the row-product equations, not
+    // only from the earlier z5 == z8 equality guard.
+    {
+        ShuffleProof bad = proof;
+        bad.z8[0] = (bad.z8[0] + mpz_class(1)) % pk.q;
+        bad.z5[0] = bad.z8[0];
+        ok &= check(bad.z5[0] == bad.z8[0] && bad.z8[0] != proof.z8[0],
+                    "setup: shifted z5/z8 remain equal and differ from the honest value");
+        ok &= check(!bg12.verify(pk, input, output, permutation, bad),
+                    "equally shifted z5/z8 (row responses) is rejected");
+    }
+
     std::cout << (ok ? "All z8-bug tests passed" : "z8-bug tests FAILED") << std::endl;
     return ok ? 0 : 1;
 }
