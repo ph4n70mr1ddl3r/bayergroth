@@ -21,9 +21,8 @@ namespace {
 static const mpz_class ZERO(0);
 static const mpz_class ONE(1);
 static const mpz_class TWO(2);
-// Constants for key generation and validation.
-// All constants are declared at namespace scope for visibility in tests and documentation.
-// They are in the anonymous namespace to avoid ODR violations.
+// Constants for key generation, validation, and transcript framing, kept in
+// the anonymous namespace to avoid ODR violations.
 
 // Domain-separated protocol identifier for Fiat-Shamir transcript hashing.
 // The "v1" suffix ensures protocol changes are cryptographically distinct from the v0 variant,
@@ -267,8 +266,10 @@ bool BayerGrothShuffle::isSafePrime(const mpz_class &p, const mpz_class &q) noex
         secureClearMpz(two_q_plus_one);
         return false;
     }
-    bool q_prime = mpz_probab_prime_p(q.get_mpz_t(), PRIME_ITERATIONS) != 0;
-    bool p_prime = mpz_probab_prime_p(p.get_mpz_t(), PRIME_ITERATIONS) != 0;
+    const bool q_prime = mpz_probab_prime_p(q.get_mpz_t(), PRIME_ITERATIONS) != 0;
+    // Short-circuit: a composite q already fails the safe-prime check, so skip
+    // the expensive Miller-Rabin run on p in that case.
+    const bool p_prime = q_prime && mpz_probab_prime_p(p.get_mpz_t(), PRIME_ITERATIONS) != 0;
     secureClearMpz(two_q_plus_one);
     return q_prime && p_prime;
 }
@@ -383,7 +384,7 @@ mpz_class BayerGrothShuffle::getSecureRandom(const mpz_class &limit)
     size_t limit_bits = mpz_sizeinbase(limit.get_mpz_t(), 2);
     size_t byte_count = (limit_bits + 7) / 8;
     // Small floor so tiny limits still draw from a few bytes (keeps rejection
-    // probability negligible) without forcing 32 bytes for e.g. limit=3.
+    // probability negligible) without over-drawing for e.g. limit=3.
     if (byte_count < MIN_RANDOM_BYTES)
         byte_count = MIN_RANDOM_BYTES;
 
@@ -970,13 +971,6 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
     }
 
     for (size_t i = 0; i < n; ++i) {
-        mpz_class term;
-        const ScopedSecureClear term_guard(term);
-        term = modMul(row_sum[i], challenge, pk.q);
-        proof.z2[i] = modAdd(inputRand[i], term, pk.q);
-    }
-
-    for (size_t i = 0; i < n; ++i) {
         proof.z3[i] = S_matrix[i][permutation[i]];
     }
 
@@ -991,6 +985,8 @@ void BayerGrothShuffle::computeResponses(const PublicKey &pk,
         const ScopedSecureClear term_col_guard(term_col);
         term_row = modMul(row_sum[i], challenge, pk.q);
         term_col = modMul(col_sum[i], challenge, pk.q);
+
+        proof.z2[i] = modAdd(inputRand[i], term_row, pk.q);
 
         // z5 and z8 are both row_sum * challenge mod q: they are duplicated
         // because in verifyEquations, z5 is checked against g^{row_sum*c} (A
@@ -1249,9 +1245,9 @@ bool BayerGrothShuffle::verifyEquations(const PublicKey &pk, const std::vector<C
 
     // Row, column and total products of A^c / B^c. The group is abelian,
     // so prod_j A_ij^c == (prod_j A_ij)^c: accumulate each row/column/total
-    // product with multiplications only (2n^2 modMuls) and exponentiate
-    // once per row/column (4n powms), instead of raising every entry to c
-    // (2n^2 powms). The result is bit-identical. No n x n pow matrices are
+    // product with multiplications only (4n^2 modMuls across A and B) and
+    // exponentiate once per row/column (4n powms), instead of raising every
+    // entry to c (2n^2 powms). The result is bit-identical. No n x n pow matrices are
     // materialized -- at the n=1000 cap those were hundreds of MB allocated
     // on attacker-controlled verify() input. Column checks run after the
     // pass; the total product follows from the row products.

@@ -46,18 +46,24 @@ struct Player {
 };
 
 struct ShuffleRound {
+    // 0 for player 1's shuffle, 1 for player 2's.
     int playerIndex;
     BayerGroth::ShuffleProof proof;
     // The shuffler's own permutation, kept locally (never inside the proof)
     // so the other player can verify against the claimed permutation.
     std::vector<size_t> permutation;
+    // The deck this round shuffled. The round's output is the next round's
+    // inputCards, or deckState.encryptedCards for the latest round (verified
+    // against the live deck), so it is not stored twice.
     std::vector<BayerGroth::Ciphertext> inputCards;
-    std::vector<BayerGroth::Ciphertext> outputCards;
 };
 
 struct DeckState {
+    // Live deck: the output of the latest committed round, or the freshly
+    // dealt deck before the first shuffle.
     std::vector<BayerGroth::Ciphertext> encryptedCards;
     std::vector<ShuffleRound> shuffleHistory;
+    // 0 when player 1 is to shuffle, 1 when player 2 is to shuffle.
     int currentPlayerIndex = 0;
     // Set only by a successful player1Verify(); cooperativeReveal() refuses
     // to run while this is false, so cards cannot be revealed before both
@@ -68,6 +74,9 @@ struct DeckState {
 
 class TwoPlayerCardShuffle {
   public:
+    // securityParam is forwarded to the internal BayerGrothShuffle
+    // (256..4096 bits); anything outside that range throws
+    // std::invalid_argument.
     explicit TwoPlayerCardShuffle(int securityParam = 256);
     ~TwoPlayerCardShuffle() noexcept;
 
@@ -116,6 +125,11 @@ class TwoPlayerCardShuffle {
 
     [[nodiscard]] BayerGroth::Ciphertext encryptCard(const BayerGroth::PublicKey &pk,
                                                      const Card &card);
+    // Draws a fresh secret permutation and re-encryption randomness for
+    // `player`, shuffles the live deck with a proof under `joint`, and
+    // commits the new round plus the output deck. Leaves the live deck and
+    // history untouched if any step throws.
+    void shuffleDeckFor(Player &player, int playerIndex, const BayerGroth::PublicKey &joint);
     [[nodiscard]] bool verifyKeyCompatibility(const BayerGroth::KeyPair &keyPair1,
                                               const BayerGroth::KeyPair &keyPair2);
 };

@@ -33,6 +33,17 @@ int main()
         ok &= check(worked, "honest shuffle succeeds");
     }
 
+    // Zero is in-domain for shuffle randomness (the [0, q) domain, matching
+    // reEncrypt); the resulting blank re-encryption still verifies.
+    {
+        const std::vector<mpz_class> zero_randomness(input.size(), mpz_class(0));
+        ShuffleProof proof;
+        const std::vector<Ciphertext> output =
+            shuffler.shuffle(pk, input, zero_randomness, permutation, proof);
+        ok &= check(shuffler.verify(pk, input, output, permutation, proof),
+                    "shuffle with zero randomness verifies");
+    }
+
     // Empty input is rejected (verify() mirrors this).
     ok &= check(throwsAs<std::invalid_argument>([&] {
                     ShuffleProof proof;

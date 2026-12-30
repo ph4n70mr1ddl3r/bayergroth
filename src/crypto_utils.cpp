@@ -34,7 +34,7 @@ void getRandomBytesFromDevice(unsigned char *buffer, size_t size)
     const int max_int_chunk = static_cast<int>(std::numeric_limits<int>::max());
     while (remaining > 0) {
         const size_t chunk = remaining > max_int_chunk ? max_int_chunk : remaining;
-        if (RAND_bytes(ptr, (int) chunk) != 1) {
+        if (RAND_bytes(ptr, static_cast<int>(chunk)) != 1) {
             break;
         }
         ptr += chunk;

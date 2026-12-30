@@ -103,6 +103,14 @@ int main()
             allowed = false;
         }
         ok &= check(allowed, "player1Shuffle is allowed after player1Verify succeeds");
+        // The chained round must complete end to end and unlock reveal again.
+        ok &= check(proto.player2VerifyAndShuffle(),
+                    "second cycle: player2VerifyAndShuffle succeeds after a new shuffle");
+        ok &= check(proto.player1Verify(),
+                    "second cycle: player1Verify succeeds after a new player-2 shuffle");
+        Card card;
+        ok &= check(proto.cooperativeReveal(0, card) && card.isValid(),
+                    "second cycle: reveal succeeds after both new rounds verify");
     }
 
     // The full in-order sequence still works end to end, and player1Verify

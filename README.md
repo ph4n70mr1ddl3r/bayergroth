@@ -55,7 +55,8 @@ Limitations — read before relying on this:
 - Modular helpers normalize into `[0, mod)`; `modAdd`/`modSub`/`modMul`
   return `0` for a non-positive modulus instead of trapping; `modExp` returns
   `0` for a negative exponent or a modulus `≤ 1` instead of trapping, while
-  `modInv`/`modDiv` throw `std::invalid_argument` for a zero operand or
+  `modInv` throws `std::invalid_argument` for a zero argument, `modDiv`
+  throws it for a zero divisor, and both throw `std::invalid_argument` for a
   non-positive modulus and `std::runtime_error` when no inverse exists.
 - In the two-player demo, both players run in one process, so the secrecy
   argument ("neither player knows the order") assumes the players do not
@@ -86,7 +87,7 @@ Limitations — read before relying on this:
 - Exponentiations use GMP `mpz_powm`, which is not constant-time; the
   constant-time helpers cover comparisons only (`constantTimeEquals(mpz,
   mpz)` and `constantTimeEquals(unsigned char*, size_t, unsigned char*,
-  size_t)`; both are noexcept and never throw, the mpz overload fails
+  size_t)`; both are noexcept and never throw: the mpz overload fails
   closed on allocation failure, and the buffer overload fails closed on
   null buffers with nonzero length). They are used where a comparison
   outcome could leak a secret (e.g. `g^sk == h` at reveal); public-value
@@ -112,12 +113,14 @@ differently; see `.clang-format`).
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-ctest --test-dir build
+(cd build && ctest --output-on-failure)
 ./build/apps/bg12_card_shuffle
 ```
 
 Use an out-of-source build directory (`-B build`) so build artifacts never
-land in the source tree.
+land in the source tree. (Run `ctest` from the build directory, or use
+`ctest --test-dir build` with CMake 3.20+; the project itself requires only
+CMake 3.18.)
 
 ### Using it as a library
 

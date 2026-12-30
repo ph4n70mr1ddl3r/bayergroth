@@ -356,6 +356,70 @@ void TwoPlayerCardShuffle::setupDeck()
     std::cout << "All cards encrypted and ready for shuffling" << std::endl;
 }
 
+// Draws a fresh secret permutation and re-encryption randomness for `player`,
+// shuffles the live deck with a proof under `joint`, and commits the new
+// round plus the output deck. Leaves the live deck and history untouched if
+// any step throws.
+void TwoPlayerCardShuffle::shuffleDeckFor(Player &player, int playerIndex,
+                                          const BayerGroth::PublicKey &joint)
+{
+    const size_t n = deckState.encryptedCards.size();
+    std::vector<size_t> permutation;
+    // Guard the secret permutation from birth so every exit path (including
+    // a throw from shuffle() below) wipes it; the moved-from copy is also
+    // wiped right after it is handed to the round history.
+    const ScopedSecureClearPermutation permutation_guard(permutation);
+    {
+        // Wipe the MT state immediately after the draw (and if it throws), so
+        // the secret permutation's state encoding does not outlive this block.
+        const ScopedRngWipe rng_guard(player.rng);
+        reseedFromCSPRNG(player.rng);
+        permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player.rng);
+    }
+    // The shuffle randomness is secret exponent material: guard it so a
+    // throw from shuffle() (after the draws) wipes it instead of leaving it
+    // in the freed heap buffer.
+    std::vector<mpz_class> shuffleRand;
+    shuffleRand.reserve(n);
+    const ScopedSecureClearVector rand_guard(shuffleRand);
+    for (size_t i = 0; i < n; ++i) {
+        shuffleRand.push_back(shuffler.generateRandomNumber(joint.q));
+    }
+
+    BayerGroth::ShuffleProof proof;
+    // Shuffle into a local output first: assigning straight into
+    // deckState.encryptedCards would leave the live deck replaced with no
+    // recorded round if the history push_back throws.
+    std::vector<BayerGroth::Ciphertext> outputCards =
+        shuffler.shuffle(joint, deckState.encryptedCards, shuffleRand, permutation, proof);
+
+    ShuffleRound round;
+    round.playerIndex = playerIndex;
+    round.proof = std::move(proof);
+    // Reserve before transferring the secret permutation or the live input
+    // deck: if this reserve throws, the guarded local permutation still owns
+    // the secret and the live deck and history are untouched. After this
+    // point nothing can throw (ShuffleRound moves are noexcept and capacity
+    // is reserved), so push_back cannot fail with the secret moved into an
+    // unguarded local round whose destructor would free it without wiping.
+    static_assert(std::is_nothrow_move_constructible_v<ShuffleRound>,
+                  "ShuffleRound push_back must not throw after moving the deck");
+    deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
+    round.permutation = std::move(permutation);
+    // The moved-from vector may still hold secret permutation data (its
+    // state is unspecified after the move); wipe it now, while
+    // permutation_guard above remains the throw-path safety net.
+    wipePermutation(permutation);
+    round.inputCards = std::move(deckState.encryptedCards);
+    deckState.shuffleHistory.push_back(std::move(round));
+
+    deckState.encryptedCards = std::move(outputCards);
+    // A new shuffle invalidates any earlier final verification; only now
+    // that the round is committed do we lock reveal and hand the turn over.
+    deckState.finalVerified = false;
+    deckState.currentPlayerIndex = (playerIndex == 0) ? 1 : 0;
+}
+
 // Protocol state machine (tracked by deckState.currentPlayerIndex, the
 // shuffle history, and deckState.finalVerified):
 //   setupDeck()          -> index 0, history empty, finalVerified = false
@@ -391,64 +455,8 @@ void TwoPlayerCardShuffle::player1Shuffle()
     }
     std::cout << "\n=== " << player1.name << "'s Shuffle ===" << std::endl;
 
-    const size_t n = deckState.encryptedCards.size();
-    std::vector<size_t> permutation;
-    // Guard the secret permutation from birth so every exit path (including
-    // a throw from shuffle() below) wipes it; the moved-from copy is also
-    // wiped right after it is handed to the round history.
-    const ScopedSecureClearPermutation permutation_guard(permutation);
-    {
-        // Wipe the MT state immediately after the draw (and if it throws), so
-        // the secret permutation's state encoding does not outlive this block.
-        const ScopedRngWipe rng_guard(player1.rng);
-        reseedFromCSPRNG(player1.rng);
-        permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player1.rng);
-    }
-    // The re-encryption randomness is secret exponent material: guard it so
-    // a throw from shuffle() (after the draws) wipes it instead of leaving
-    // it in the freed heap buffer.
-    std::vector<mpz_class> reencryptionRand;
-    reencryptionRand.reserve(n);
-    const ScopedSecureClearVector rand_guard(reencryptionRand);
-    for (size_t i = 0; i < n; ++i) {
-        reencryptionRand.push_back(shuffler.generateRandomNumber(player1.keyPair.pk.q));
-    }
-
-    BayerGroth::ShuffleProof proof;
-    // Shuffle into a local output first (as player2VerifyAndShuffle does):
-    // assigning straight into deckState.encryptedCards would leave the live
-    // deck replaced with no recorded round if the history push_back throws.
     const BayerGroth::PublicKey joint = jointPublicKey(player1.keyPair, player2.keyPair);
-    std::vector<BayerGroth::Ciphertext> outputCards =
-        shuffler.shuffle(joint, deckState.encryptedCards, reencryptionRand, permutation, proof);
-
-    ShuffleRound round;
-    round.playerIndex = 0;
-    round.proof = std::move(proof);
-    round.outputCards = outputCards;
-    // Reserve before transferring the secret permutation or the live input
-    // deck: if the copy above or this reserve throws, the guarded local
-    // permutation still owns the secret, and the live deck and history are
-    // untouched. After this point nothing can throw (ShuffleRound moves are
-    // noexcept and capacity is reserved), so push_back cannot fail with the
-    // secret moved into an unguarded local round whose destructor would free
-    // it without wiping.
-    static_assert(std::is_nothrow_move_constructible_v<ShuffleRound>,
-                  "ShuffleRound push_back must not throw after moving the deck");
-    deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
-    round.permutation = std::move(permutation);
-    // The moved-from vector may still hold secret permutation data (its
-    // state is unspecified after the move); wipe it now, while
-    // permutation_guard above remains the throw-path safety net.
-    wipePermutation(permutation);
-    round.inputCards = std::move(deckState.encryptedCards);
-    deckState.shuffleHistory.push_back(std::move(round));
-
-    deckState.encryptedCards = std::move(outputCards);
-    // A new shuffle invalidates any earlier final verification; only now
-    // that the round is committed do we lock reveal and hand the turn over.
-    deckState.finalVerified = false;
-    deckState.currentPlayerIndex = 1;
+    shuffleDeckFor(player1, 0, joint);
 
     std::cout << player1.name << " shuffled the deck" << std::endl;
     std::cout << "Proof generated for verification" << std::endl;
@@ -498,57 +506,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     // re-encryption step would be redundant and would create an unproven gap
     // where a malicious player could substitute a different deck.
     std::cout << "Shuffling deck..." << std::endl;
-    const size_t n = deckState.encryptedCards.size();
-    std::vector<size_t> permutation;
-    // Guard the secret permutation from birth so every exit path (including
-    // a throw from shuffle() below) wipes it; the moved-from copy is also
-    // wiped right after it is handed to the round history.
-    const ScopedSecureClearPermutation permutation_guard(permutation);
-    {
-        // Wipe the MT state immediately after the draw (and if it throws), so
-        // the secret permutation's state encoding does not outlive this block.
-        const ScopedRngWipe rng_guard(player2.rng);
-        reseedFromCSPRNG(player2.rng);
-        permutation = BayerGroth::BayerGrothShuffle::generatePermutation(n, player2.rng);
-    }
-    // The shuffle randomness is secret exponent material: guard it so a
-    // throw from shuffle() (after the draws) wipes it instead of leaving it
-    // in the freed heap buffer.
-    std::vector<mpz_class> shuffleRand;
-    shuffleRand.reserve(n);
-    const ScopedSecureClearVector rand_guard(shuffleRand);
-    for (size_t i = 0; i < n; ++i) {
-        shuffleRand.push_back(shuffler.generateRandomNumber(joint.q));
-    }
-
-    BayerGroth::ShuffleProof proof;
-    std::vector<BayerGroth::Ciphertext> outputCards =
-        shuffler.shuffle(joint, deckState.encryptedCards, shuffleRand, permutation, proof);
-
-    ShuffleRound round;
-    round.playerIndex = 1;
-    round.proof = std::move(proof);
-    round.outputCards = outputCards;
-    // As in player1Shuffle(): reserve before moving the guarded local
-    // permutation or the live input deck, so a throw from the copy or
-    // reserve leaves both in place and nothing can throw after the move.
-    static_assert(std::is_nothrow_move_constructible_v<ShuffleRound>,
-                  "ShuffleRound push_back must not throw after moving the deck");
-    deckState.shuffleHistory.reserve(deckState.shuffleHistory.size() + 1);
-    round.permutation = std::move(permutation);
-    // The moved-from vector may still hold secret permutation data (its
-    // state is unspecified after the move); wipe it now, while
-    // permutation_guard above remains the throw-path safety net.
-    wipePermutation(permutation);
-    round.inputCards = std::move(deckState.encryptedCards);
-    deckState.shuffleHistory.push_back(std::move(round));
-
-    // The round and the live deck must both hold the output ciphertexts
-    // (the round keeps its own copy; the live deck takes the local vector).
-    deckState.encryptedCards = std::move(outputCards);
-
-    deckState.currentPlayerIndex = 0;
-    deckState.finalVerified = false;
+    shuffleDeckFor(player2, 1, joint);
 
     std::cout << player2.name << " shuffled the deck" << std::endl;
     std::cout << "Proof generated for verification" << std::endl;

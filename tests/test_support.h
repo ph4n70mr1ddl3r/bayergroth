@@ -3,7 +3,8 @@
 
 // Shared by every tests/test_*.cpp: print one PASS/FAIL line and return the
 // condition, so tests accumulate `ok &= check(...)` and exit nonzero on any
-// failure, plus throwsAs<E>() for "this call throws exactly E" assertions.
+// failure, plus throwsAs<E>() for "this call throws E (or a subclass)"
+// assertions.
 // Header-only (inline) -- the test CMake glob builds each tests/test_*.cpp
 // as its own executable linking bg12_core, and this header is found via
 // the tests/ include directory added for test targets.
