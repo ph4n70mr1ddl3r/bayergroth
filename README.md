@@ -5,7 +5,8 @@ A C++17 implementation of the Bayer-Groth shuffle ([Bayer & Groth, EUROCRYPT
 ciphertexts is a re-encrypted permutation of another list under a
 verifier-claimed permutation (see *Limitations* below for how this differs
 from the paper's fully permutation-hiding protocol). Project/package name:
-`BayerGrothShuffle`; C++ namespace: `BayerGroth`; CMake target:
+`BayerGrothShuffle`; C++ namespaces: `BayerGroth` (shuffle primitives) and
+`CardShuffle` (two-player card protocol); CMake target:
 `BayerGroth::bg12_core`.
 
 ## Overview
@@ -67,9 +68,13 @@ Limitations — read before relying on this:
   for the split-process boundary.
 - Randomness values passed explicitly to `reEncrypt`/`shuffle` are *not*
   checked for reuse — identical values are the caller's responsibility.
-  (`encrypt` takes no randomness parameter: it always draws fresh
-  randomness internally. Explicit `randomness` vectors are for tests and
-  for reproducible shuffles.)
+  (`encrypt` takes no randomness parameter: it always draws fresh randomness
+  internally. In `shuffle`, the supplied `randomness` vector covers only the
+  per-input re-encryption exponents; the per-output re-encryption exponents
+  and commitment exponents are still drawn fresh from the CSPRNG, so the
+  shuffle output and proof vary between calls regardless of that vector.
+  Explicit vectors are for tests and for controlling the input-side
+  re-encryption exponents.)
 - Group elements presented to the API are validated for membership in the
   order-`q` subgroup (`x^q == 1 mod p`): ciphertext `a` components,
   commitments `A`/`B`/`D`, and `t`/`u`/`d`. Ciphertext `b` components are
@@ -80,10 +85,10 @@ Limitations — read before relying on this:
   `[256, 16384]`: the lower bound mirrors the constructor minimum for
   generated keys (preventing a toy group with a trivial discrete logarithm
   from being substituted for a generated key), and the upper bound keeps
-  validation cost bounded against adversarial keys. Any key with `p` within
-  that range is accepted by any instance regardless of its `securityParam`
-  (which only sizes generated keys); honestly generated keys (256..4096
-  bits) are unaffected.
+  validation cost bounded against adversarial keys. A structurally valid
+  key with `p` in that range is accepted by any instance regardless of its
+  `securityParam` (which only sizes generated keys); honestly generated
+  keys (256..4096 bits) are unaffected.
 - Exponentiations use GMP `mpz_powm`, which is not constant-time; the
   constant-time helpers cover comparisons only (`constantTimeEquals(mpz,
   mpz)` and `constantTimeEquals(unsigned char*, size_t, unsigned char*,
@@ -103,10 +108,12 @@ Limitations — read before relying on this:
 ## Building
 
 Prerequisites: CMake 3.18+, a C++17 compiler, OpenSSL (libcrypto headers),
-and GMP (including the C++ bindings, `gmpxx`). POSIX (Linux/macOS) only:
-the `RAND_bytes` fallback in `crypto_utils.cpp` reads `/dev/urandom`, so
-there is no Windows path. pkg-config is used when available to locate GMP
-(and reports via a `STATUS` message when it falls back to `find_library`).
+and GMP 6.2.1 or newer (including the C++ bindings, `gmpxx`; the source
+requires `mpz_limbs_write()` and direct `__mpz_struct` access for full-limb
+wiping). POSIX (Linux/macOS) only: the `RAND_bytes` fallback in
+`crypto_utils.cpp` reads `/dev/urandom`, so there is no Windows path.
+pkg-config is used when available to locate GMP (and reports via a `STATUS`
+message when it falls back to `find_library`).
 Run clang-format 18 locally to match CI (newer majors may reformat
 differently; see `.clang-format`).
 
@@ -136,9 +143,10 @@ find_package(BayerGrothShuffle 1.0 REQUIRED)  # SameMajorVersion compatibility
 target_link_libraries(my_app PRIVATE BayerGroth::bg12_core)
 ```
 
-Only `bayer_groth_shuffle.h` and `card_shuffle_protocol.h` are installed as
-public headers; `crypto_utils.h` is an internal detail (global-namespace
-helpers) and is not shipped.
+Only `bayer_groth_shuffle.h` (namespace `BayerGroth`) and
+`card_shuffle_protocol.h` (namespace `CardShuffle`) are installed as public
+headers; `crypto_utils.h` is an internal detail (global-namespace helpers)
+and is not shipped.
 
 ## Usage
 
@@ -165,7 +173,7 @@ bool ok = shuffler.verify(key.pk, input, output, permutation, proof);
 ## API
 
 `BayerGrothShuffle(securityParam = 256)` — security parameter in bits,
-256..4096. All randomness is drawn from the OS CSPRNG via
+256..4096. All internal randomness is drawn from the OS CSPRNG via
 `getSecureRandom()`; `BayerGrothShuffle` has no seedable member RNG to
 misuse (the card protocol's per-player `mt19937_64` is reseeded from the
 CSPRNG immediately before every shuffle; the GMP randstate used for the
@@ -176,11 +184,11 @@ satisfies `g = e² mod p` for a uniform `e ∈ [2, q+1]`, so it always lies in
 the order-`q` subgroup. Externally supplied public keys whose `p` has a
 bit length outside the inclusive range `[256, 16384]` are rejected by the
 key-validating entry points (`encrypt`/`decrypt`/`reEncrypt`/`shuffle`
-throw, `verify` returns false). Keys with `p` inside that range are accepted
-regardless of the instance's `securityParam` (which only sizes generated
-keys). (`computeChallenge` is the exception: it is a raw transcript hash
-that deliberately performs no key-size validation, only `q > 1` — see its
-API note below.)
+throw, `verify` returns false). A structurally valid key with `p` inside
+that range is accepted regardless of the instance's `securityParam` (which
+only sizes generated keys). (`computeChallenge` is the exception: it is a
+raw transcript hash that deliberately performs no key-size validation, only
+`q > 1` — see its API note below.)
 
 - `generateKeyPair()` → `KeyPair` (safe prime `p = 2q+1`, generator `g`,
   `h = g^sk`; returned by value — `KeyPair` is move-only, so callers move
@@ -233,18 +241,18 @@ securely cleared on destruction and on move, so a moved-from `KeyPair` never
 retains a copy of `sk`),
 `Ciphertext { a, b }`, `ShuffleProof { A, B, D, z1..z10, t, u, d }`.
 
-`TwoPlayerCardShuffle` is neither copyable nor movable (key pairs and RNG
-state stay owned in place).
+`CardShuffle::TwoPlayerCardShuffle` is neither copyable nor movable (key
+pairs and RNG state stay owned in place).
 
-Two-player protocol (`TwoPlayerCardShuffle(securityParam = 256)`, forwarded
-to the internal shuffler) state machine: `initializePlayers(name1, name2)`
-(mandatory step 0 — `setupDeck()` throws `std::runtime_error` if players
-are not initialized) → `setupDeck()` → `player1Shuffle()` →
-`player2VerifyAndShuffle()` → `player1Verify()` (re-callable; requires
-player 2's round to be the latest) → `cooperativeReveal(position, card)`
-(reveals one position, returning `bool`) / `revealAllCards()` (reveals all
-positions in order, stopping at the first failure; returns `bool`: true iff
-every position was revealed).
+Two-player protocol (`CardShuffle::TwoPlayerCardShuffle(securityParam = 256)`,
+forwarded to the internal shuffler) state machine:
+`initializePlayers(name1, name2)` (mandatory step 0 — `setupDeck()` throws
+`std::runtime_error` if players are not initialized) → `setupDeck()` →
+`player1Shuffle()` → `player2VerifyAndShuffle()` → `player1Verify()`
+(re-callable; requires player 2's round to be the latest) →
+`cooperativeReveal(position, card)` (reveals one position, returning `bool`)
+/ `revealAllCards()` (reveals all positions in order, stopping at the first
+failure; returns `bool`: true iff every position was revealed).
 Revealing is refused until `player1Verify()` has succeeded for the current
 deck state; any new shuffle — or a fresh `setupDeck()` — re-locks it.
 Once player 2 has shuffled, `player1Shuffle()` also refuses to start another
@@ -278,10 +286,10 @@ bayergroth/
 │   ├── CMakeLists.txt
 │   └── main.cpp                    # bg12_card_shuffle demo driver
 ├── tests/
-│   ├── CMakeLists.txt              # one CTest target per tests/test_*.cpp
-│   ├── test_support.h              # shared check() helper for all tests
+│   ├── CMakeLists.txt              # test targets + install-prefix guard test
+│   ├── test_support.h              # shared check()/throwsAs() helpers for tests
 │   ├── test_*.cpp                  # regression/security tests
-│   └── test_install_prefix_guard.cmake # CMake configure/install regression test
+│   └── test_install_prefix_guard.cmake # CMake configure/install-manifest regression test
 └── .github/workflows/ci.yml        # format, build/test, package, sanitizer jobs
 ```
 
@@ -295,7 +303,7 @@ the full CTest suite and the demo app under both GCC and clang++ (the GCC
 job enables `BG12_WARNINGS_AS_ERRORS`, so a new compiler warning fails
 that job), a package job that installs the library and builds/runs a
 versioned `find_package(BayerGrothShuffle 1.0)` consumer including both
-installed headers (without pkg-config, exercising the GMP fallback path),
+installed headers (pkg-config disabled, exercising the GMP fallback path),
 a library-only shared build (`BUILD_TESTING=OFF`, `BUILD_SHARED_LIBS=ON`),
 and a Debug build under AddressSanitizer and UndefinedBehaviorSanitizer
 running the suite.

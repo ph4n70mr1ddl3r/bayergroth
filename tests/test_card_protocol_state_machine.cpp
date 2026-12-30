@@ -123,6 +123,8 @@ int main()
         ok &= check(proto.player2VerifyAndShuffle(), "in-order player2VerifyAndShuffle succeeds");
         ok &= check(proto.player1Verify(), "player1Verify succeeds");
         ok &= check(proto.player1Verify(), "player1Verify is re-callable");
+        ok &= check(!proto.player2VerifyAndShuffle(),
+                    "player2VerifyAndShuffle out of order after player1Verify returns false");
         ok &= check(proto.revealAllCards(), "revealAllCards reports success for a complete deck");
     }
 

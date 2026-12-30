@@ -85,6 +85,32 @@ int main()
         ok &= check(shuffler.computeChallenge(pk, input, output, permutation, tampered) != c1,
                     "challenge binds the outer size of B");
     }
+    {
+        ShuffleProof tampered = proof;
+        tampered.A.push_back({});
+        ok &= check(shuffler.computeChallenge(pk, input, output, permutation, tampered) != c1,
+                    "challenge binds the outer size of A");
+    }
+    {
+        ShuffleProof tampered = proof;
+        tampered.D.push_back({});
+        ok &= check(shuffler.computeChallenge(pk, input, output, permutation, tampered) != c1,
+                    "challenge binds the outer size of D");
+    }
+    {
+        // Row boundaries are framed: moving a value across a row boundary
+        // without changing the flattened value sequence must change the hash.
+        const std::vector<Ciphertext> noCiphertexts;
+        const std::vector<size_t> noPermutation;
+        ShuffleProof row1;
+        row1.A = {{mpz_class(1), mpz_class(2)}, {mpz_class(3)}};
+        ShuffleProof row2;
+        row2.A = {{mpz_class(1)}, {mpz_class(2), mpz_class(3)}};
+        ok &= check(
+            shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, noPermutation, row1) !=
+                shuffler.computeChallenge(pk, noCiphertexts, noCiphertexts, noPermutation, row2),
+            "challenge frames matrix row boundaries");
+    }
 
     std::cout << (ok ? "All transcript stability tests passed"
                      : "Transcript stability tests FAILED")

@@ -86,6 +86,24 @@ int main()
                     }),
                     "input ciphertext component 0 rejected");
     }
+    {
+        std::vector<Ciphertext> bad = input;
+        bad[1].b = 0;
+        ok &= check(throwsAs<std::invalid_argument>([&] {
+                        ShuffleProof proof;
+                        (void) shuffler.shuffle(pk, bad, randomness, permutation, proof);
+                    }),
+                    "input ciphertext b == 0 rejected");
+    }
+    {
+        std::vector<Ciphertext> bad = input;
+        bad[1].b = pk.p;
+        ok &= check(throwsAs<std::invalid_argument>([&] {
+                        ShuffleProof proof;
+                        (void) shuffler.shuffle(pk, bad, randomness, permutation, proof);
+                    }),
+                    "input ciphertext b == p rejected");
+    }
     ok &= check(throwsAs<std::invalid_argument>([&] {
                     ShuffleProof proof;
                     (void) shuffler.shuffle(pk, input, {mpz_class(1), pk.q, mpz_class(3)},

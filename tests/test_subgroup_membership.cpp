@@ -128,9 +128,36 @@ int main()
     }
     {
         ShuffleProof tampered = proof;
+        tampered.u = outside_subgroup;
+        ok &= check(!shuffler.verify(pk, input, output, permutation, tampered),
+                    "verify rejects u outside the order-q subgroup");
+    }
+    {
+        ShuffleProof tampered = proof;
         tampered.d = outside_subgroup;
         ok &= check(!shuffler.verify(pk, input, output, permutation, tampered),
                     "verify rejects d outside the order-q subgroup");
+    }
+
+    // Ciphertext b components carry the message's coset, so they are only
+    // range-checked: values outside [1, p) must still be rejected.
+    {
+        std::vector<Ciphertext> bad_b_input = input;
+        bad_b_input[0].b = mpz_class(0);
+        ok &= check(!shuffler.verify(pk, bad_b_input, output, permutation, proof),
+                    "verify rejects input b below [1, p)");
+        bad_b_input[0].b = pk.p;
+        ok &= check(!shuffler.verify(pk, bad_b_input, output, permutation, proof),
+                    "verify rejects input b at p");
+    }
+    {
+        std::vector<Ciphertext> bad_b_output = output;
+        bad_b_output[0].b = mpz_class(0);
+        ok &= check(!shuffler.verify(pk, input, bad_b_output, permutation, proof),
+                    "verify rejects output b below [1, p)");
+        bad_b_output[0].b = pk.p;
+        ok &= check(!shuffler.verify(pk, input, bad_b_output, permutation, proof),
+                    "verify rejects output b at p");
     }
 
     // D must equal A_ij * B_ij: replacing an entry with another in-subgroup

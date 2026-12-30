@@ -28,7 +28,7 @@ int main()
         ok &= check(threw, "reEncrypt rejects invalid public key (p==0)");
     }
 
-    // reEncrypt rejects malformed ciphertext component.
+    // reEncrypt rejects malformed ciphertext components on either side.
     {
         Ciphertext badCt = ct;
         badCt.a = 0;
@@ -40,6 +40,28 @@ int main()
         } catch (...) {
         }
         ok &= check(threw, "reEncrypt rejects ciphertext component outside [1,p)");
+
+        badCt = ct;
+        badCt.b = 0;
+        threw = false;
+        try {
+            (void) sh.reEncrypt(pk, badCt, mpz_class(3));
+        } catch (const std::invalid_argument &) {
+            threw = true;
+        } catch (...) {
+        }
+        ok &= check(threw, "reEncrypt rejects ciphertext b == 0");
+
+        badCt = ct;
+        badCt.b = pk.p;
+        threw = false;
+        try {
+            (void) sh.reEncrypt(pk, badCt, mpz_class(3));
+        } catch (const std::invalid_argument &) {
+            threw = true;
+        } catch (...) {
+        }
+        ok &= check(threw, "reEncrypt rejects ciphertext b == p");
     }
 
     // reEncrypt rejects out-of-range randomness (both ends of [0,q)).

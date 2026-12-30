@@ -30,6 +30,8 @@ void getRandomBytesFromDevice(unsigned char *buffer, size_t size);
 // them cleared -- the same contract as getRandomBytesFromDevice above.
 void secureClearBytes(unsigned char *buffer, size_t size);
 
+// Wipes every allocated limb of `val` (including limbs above a shrunk or
+// moved-from size), resets it to 0, and is noexcept.
 void secureClearMpz(mpz_class &val) noexcept;
 
 // Clears single values / arrays of trivially copyable types in place.

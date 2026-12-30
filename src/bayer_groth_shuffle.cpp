@@ -25,8 +25,9 @@ static const mpz_class TWO(2);
 // the anonymous namespace to avoid ODR violations.
 
 // Domain-separated protocol identifier for Fiat-Shamir transcript hashing.
-// The "v1" suffix ensures protocol changes are cryptographically distinct from the v0 variant,
-// so cross-implementation compatibility is unambiguous and verifiable.
+// The version suffix keeps future transcript-layout changes cryptographically
+// distinct from this v1 transcript; cross-implementation verification requires
+// the same identifier.
 static constexpr char PROTOCOL_ID[] = "BayerGroth2012-Shuffle-v1";
 
 // Number of Miller-Rabin iterations for safe-prime validation (100 rounds = strong guarantee).
@@ -55,10 +56,10 @@ static constexpr int MAX_PRIME_ATTEMPTS = 10000;
 // Maximum generator-search attempts (each draw is unbiased and in the subgroup).
 static constexpr int MAX_GENERATOR_ATTEMPTS = 1000;
 
-// Number of output bytes used as the Fiat-Shamir challenge: SHA-512 produces a
-// 64-byte digest, which is then reduced mod q. This matches the transcript layout
-// pinned by the known-answer tests.
-static constexpr unsigned int TRUNCATED_HASH_LEN = 64;
+// Full SHA-512 digest length in bytes. computeChallenge() imports the whole
+// digest as a big-endian integer and reduces it modulo q (no truncation); the
+// fixed length is pinned by the known-answer transcript tests.
+static constexpr size_t SHA512_DIGEST_LEN = 64;
 
 // Minimum number of bytes drawn for getSecureRandom(): small limits still
 // draw from a few bytes so rejection probability stays negligible.
@@ -900,17 +901,17 @@ mpz_class BayerGrothShuffle::computeChallenge(const PublicKey &pk,
         throw std::runtime_error("Failed to finalize EVP digest");
     }
 
-    if (hash_len < TRUNCATED_HASH_LEN) {
-        throw std::runtime_error("Hash output too short for secure challenge");
+    if (hash_len != SHA512_DIGEST_LEN) {
+        throw std::runtime_error("Unexpected SHA-512 digest length");
     }
 
     // Import the 64-byte digest as one big-endian integer instead of
     // shifting/adding in a 64-iteration mpz loop (same value: hash[0] is the
     // most significant byte).
     mpz_class challenge;
-    mpz_import(challenge.get_mpz_t(), TRUNCATED_HASH_LEN, 1, 1, 1, 0, hash);
+    mpz_import(challenge.get_mpz_t(), SHA512_DIGEST_LEN, 1, 1, 1, 0, hash);
 
-    OPENSSL_cleanse(hash, TRUNCATED_HASH_LEN);
+    OPENSSL_cleanse(hash, hash_len);
 
     return challenge % pk.q;
 }

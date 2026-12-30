@@ -1,4 +1,5 @@
-# Every tests/test_*.cpp is built as bg12_<name>_test and registered with CTest.
+# Every tests/test_*.cpp is built as a bg12_*_test target and registered with
+# CTest (test_bg12.cpp becomes bg12_test).
 file(GLOB BG12_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp")
 
 set(BG12_TEST_TARGETS)
@@ -10,9 +11,9 @@ foreach(test_source IN LISTS BG12_TEST_SOURCES)
 
     add_executable(${test_target} "${test_source}")
     target_link_libraries(${test_target} PRIVATE bg12_core)
-    # tests/test_support.h (shared check() helper) lives beside the test
-    # sources; the glob above picks up only .cpp files, so the header is
-    # never treated as a test of its own.
+    # tests/test_support.h (shared check()/throwsAs() helpers) lives beside
+    # the test sources; the glob above picks up only .cpp files, so the
+    # header is never treated as a test of its own.
     target_include_directories(${test_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME ${test_target} COMMAND ${test_target})
     set_tests_properties(${test_target} PROPERTIES TIMEOUT 180)

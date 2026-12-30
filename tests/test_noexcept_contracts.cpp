@@ -32,6 +32,8 @@ int main()
                 "KeyPair move constructor is noexcept");
     ok &= check(std::is_nothrow_move_assignable_v<KeyPair>, "KeyPair move assignment is noexcept");
     ok &= check(std::is_nothrow_destructible_v<KeyPair>, "KeyPair destructor is noexcept");
+    ok &= check(!std::is_copy_constructible_v<KeyPair> && !std::is_copy_assignable_v<KeyPair>,
+                "KeyPair is move-only (copy operations are deleted)");
 
     ok &= check(!std::is_copy_constructible_v<CardShuffle::TwoPlayerCardShuffle> &&
                     !std::is_copy_assignable_v<CardShuffle::TwoPlayerCardShuffle> &&
@@ -72,6 +74,8 @@ int main()
     const CardShuffle::Card card{};
     ok &= check(noexcept(card.toInt()), "Card::toInt is noexcept");
     ok &= check(noexcept(card.isValid()), "Card::isValid is noexcept");
+    ok &= check(!noexcept(card.toString()),
+                "Card::toString is not noexcept (string allocation can fail)");
 
     // secureClearBytes is deliberately NOT noexcept: a null buffer with a
     // non-zero size throws std::invalid_argument so the misuse is reported

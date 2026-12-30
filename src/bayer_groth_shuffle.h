@@ -73,10 +73,10 @@ class BayerGrothShuffle {
     // inclusive range [256, 16384]: the lower bound stops a toy group with a
     // trivial discrete logarithm from being substituted for a generated key,
     // and the upper bound keeps validation cost bounded against adversarial
-    // keys. Any key with p in that range is accepted regardless of this
-    // instance's parameter (which only sizes generated keys). Keys with
-    // h == g are rejected: that is sk == 1, whose value is publicly
-    // derivable.
+    // keys. A structurally valid key with p in that range is accepted
+    // regardless of this instance's parameter (which only sizes generated
+    // keys). Keys with h == g are rejected: that is sk == 1, whose value is
+    // publicly derivable.
     explicit BayerGrothShuffle(int securityParam = 256);
     ~BayerGrothShuffle() noexcept;
 

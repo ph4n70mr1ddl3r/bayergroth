@@ -91,12 +91,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      # Deliberately NO pkg-config here: this job exercises the
+      # Deliberately NO installed pkg-config here, and the configure also
+      # disables CMake's PkgConfig package explicitly below so the
       # find_path/find_library GMP fallback in cmake/BayerGrothGmp.cmake
-      # (shared by the build and the installed package config), which the
-      # pkg-config-equipped jobs above never reach. It also smoke-tests
-      # the exported CMake package end to end -- install, then configure,
-      # build, and run a consumer that uses find_package.
+      # (shared by the build and the installed package config) is exercised
+      # even if the runner image ships pkg-config. It also smoke-tests the
+      # exported CMake package end to end -- install, then configure, build,
+      # and run a consumer that uses find_package.
       - name: Install dependencies (no pkg-config, on purpose)
         run: |
           sudo apt-get update
@@ -105,7 +106,9 @@ jobs:
       - name: Configure and build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/bg12-install"
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/bg12-install" \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON
           cmake --build build -j
 
       - name: Install
@@ -139,7 +142,8 @@ jobs:
           }
           EOF
           cmake -S "$RUNNER_TEMP/consumer" -B "$RUNNER_TEMP/consumer/build" \
-            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/bg12-install"
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/bg12-install" \
+            -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON
           cmake --build "$RUNNER_TEMP/consumer/build"
           "$RUNNER_TEMP/consumer/build/bg12_consumer"
 
