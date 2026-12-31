@@ -11,7 +11,7 @@
 #include <string>
 #include <utility>
 
-// GMP >= 6.2.1 required: secureClearMpz() relies on mpz_limbs_write() and direct
+// GMP >= 6.2.0 required: secureClearMpz() relies on mpz_limbs_write() and direct
 // __mpz_struct access for full-limb wiping. Compilation fails on older versions.
 
 namespace BayerGroth {
@@ -357,9 +357,15 @@ bool BayerGrothShuffle::isValidPublicKeyCached(const PublicKey &pk) const noexce
     // Caching is an optimisation only: if the copy cannot be stored (e.g.
     // bad_alloc), the key is still valid -- just skip the cache. This
     // function is noexcept and verify() calls it outside its try blocks,
-    // so the assignment must never throw through.
+    // so the assignment must never throw through. Copy into a local first
+    // and commit by move: a throwing copy assignment into validatedKey
+    // could otherwise leave it half-updated (some members moved), which
+    // later cache lookups would compare against. PublicKey's implicit
+    // move assignment is noexcept (mpz_class moves never allocate), so
+    // the commit below cannot fail once the local copy exists.
     try {
-        validatedKey = pk;
+        PublicKey candidate = pk;
+        validatedKey = std::move(candidate);
         hasValidatedKey = true;
     } catch (...) {
         hasValidatedKey = false;

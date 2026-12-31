@@ -34,6 +34,8 @@ int main()
     ok &=
         check(BayerGrothShuffle::modExp(mpz_class(2), mpz_class(3), mpz_class(-7)) == mpz_class(0),
               "modExp with negative modulus returns 0");
+    ok &= check(BayerGrothShuffle::modExp(mpz_class(2), mpz_class(3), mpz_class(1)) == mpz_class(0),
+                "modExp with modulus 1 returns 0");
 
     // The throwing helpers keep rejecting a zero modulus.
     {

@@ -122,7 +122,7 @@ Limitations — read before relying on this:
 ## Building
 
 Prerequisites: CMake 3.18+, a C++17 compiler, OpenSSL (libcrypto headers),
-and GMP 6.2.1 or newer (including the C++ bindings, `gmpxx`; the source
+and GMP 6.2.0 or newer (including the C++ bindings, `gmpxx`; the source
 requires `mpz_limbs_write()` and direct `__mpz_struct` access for full-limb
 wiping). POSIX (Linux/macOS) only: the `RAND_bytes` fallback in
 `crypto_utils.cpp` reads `/dev/urandom`, so there is no Windows path.
