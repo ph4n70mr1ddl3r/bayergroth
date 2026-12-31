@@ -411,6 +411,10 @@ void TwoPlayerCardShuffle::shuffleDeckFor(Player &player, int playerIndex,
     // permutation_guard above remains the throw-path safety net.
     wipePermutation(permutation);
     round.inputCards = std::move(deckState.encryptedCards);
+    // Wipe any previously recorded rounds before appending this one, so a
+    // throw mid-shuffle cannot leave stale (secret-permutation-bearing)
+    // history entries behind.
+    wipeShuffleHistory(deckState.shuffleHistory);
     deckState.shuffleHistory.push_back(std::move(round));
 
     deckState.encryptedCards = std::move(outputCards);
