@@ -779,7 +779,7 @@ bool BayerGrothShuffle::constantTimeEquals(const unsigned char *a, size_t a_len,
     if ((a_len > 0 && a == nullptr) || (b_len > 0 && b == nullptr)) {
         return false;
     }
-    size_t len_diff = a_len ^ b_len;
+    size_t len_diff = static_cast<size_t>(a_len - b_len);
     unsigned char result = 0;
     size_t max_len = a_len > b_len ? a_len : b_len;
     for (size_t i = 0; i < max_len; ++i) {
@@ -787,6 +787,8 @@ bool BayerGrothShuffle::constantTimeEquals(const unsigned char *a, size_t a_len,
         unsigned char b_byte = i < b_len ? b[i] : 0;
         result |= static_cast<unsigned char>(a_byte ^ b_byte);
     }
+
+    // Encode the absolute difference in length as big-endian bytes appended to the XOR.
     for (size_t i = 0; i < sizeof(size_t); ++i) {
         result |= static_cast<unsigned char>((len_diff >> (i * 8)) & 0xFF);
     }
