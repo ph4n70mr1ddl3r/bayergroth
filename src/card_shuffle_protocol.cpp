@@ -723,9 +723,14 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &key
     // The joint key h_joint = h1*h2 must not be the identity (otherwise
     // encryption under the joint key would be m * 1 = m, plaintext) nor g
     // (which would mean the joint secret key is 1, which is publicly
-    // derivable). isValidPublicKey() rejects both h == 1 and h == g.
-    const mpz_class h_joint = shuffler.modMul(pk1.h, pk2.h, pk1.p);
-    const bool joint_h_valid = h_joint != mpz_class(1) && h_joint != pk1.g;
+    // derivable). isValidPublicKey() rejects both h == 1 and h == g. Only
+    // meaningful when the group parameters match; a mismatch is already
+    // incompatible.
+    bool joint_h_valid = false;
+    if (p_match && q_match && g_match) {
+        const mpz_class h_joint = shuffler.modMul(pk1.h, pk2.h, pk1.p);
+        joint_h_valid = h_joint != mpz_class(1) && h_joint != pk1.g;
+    }
 
     bool compatible = p_match && q_match && g_match && g1_order && g2_order && g1_in_range &&
                       g2_in_range && h1_matches && h2_matches && joint_h_valid;

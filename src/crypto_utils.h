@@ -77,15 +77,14 @@ inline void secureClear(mpz_class &obj) noexcept
     secureClearImpl(obj);
 }
 
-// Variadic form: requires at least one Rest (i.e. at least two arguments);
-// a single trivially-copyable argument goes to the enable_if template above.
-// Without the guard, both templates match a single argument and overload
-// resolution is implementation-defined for that case.
+// Variadic form: participates only when there is at least one Rest argument
+// (i.e. two or more arguments total). A single argument goes to the
+// single-arg overloads above; without this constraint the empty-pack
+// instantiation would also match a single trivially-copyable argument and
+// make overload resolution ambiguous.
 template<typename T, typename... Rest>
-void secureClear(T &first, Rest &...rest) noexcept
+auto secureClear(T &first, Rest &...rest) noexcept -> std::enable_if_t<(sizeof...(Rest) > 0)>
 {
-    if (sizeof...(Rest) == 0)
-        return;
     secureClearOne(first);
     (secureClearOne(rest), ...);
 }
