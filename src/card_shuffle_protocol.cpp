@@ -563,7 +563,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
         return false;
     }
     if (position < 0 || static_cast<size_t>(position) >= deckState.encryptedCards.size()) {
-        std::cout << "Invalid position!" << std::endl;
+        std::cout << "ERROR: Invalid position!" << std::endl;
         return false;
     }
 

@@ -68,8 +68,8 @@ Limitations — read before relying on this:
   predictable from its output, and determinism/recordability is only a
   feature for non-secret permutations.
 - Modular helpers normalize into `[0, mod)`; `modAdd`/`modSub`/`modMul`
-  return `0` for a non-positive modulus instead of trapping; `modExp` returns
-  `0` for a negative exponent or a modulus `≤ 1` instead of trapping, while
+  return `0` for a non-positive modulus instead of throwing; `modExp` returns
+  `0` for a negative exponent or a modulus `≤ 1` instead of throwing, while
   `modInv` throws `std::invalid_argument` for a zero argument, `modDiv`
   throws it for a zero divisor, and both throw `std::invalid_argument` for a
   non-positive modulus and `std::runtime_error` when no inverse exists.
