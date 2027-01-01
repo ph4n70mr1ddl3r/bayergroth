@@ -659,7 +659,12 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
 bool TwoPlayerCardShuffle::revealAllCards()
 {
     std::cout << "\n=== Cooperative Reveal of All Cards ===" << std::endl;
-    std::cout << "Cards will be revealed in order (0-" << (DECK_SIZE - 1) << "):" << std::endl;
+    if (deckState.encryptedCards.empty()) {
+        std::cout << "ERROR: Deck is empty (no cards to reveal)" << std::endl;
+        return false;
+    }
+    std::cout << "Cards will be revealed in order (0-" << (deckState.encryptedCards.size() - 1)
+              << "):" << std::endl;
     std::cout << std::string(50, '-') << std::endl;
 
     if (!deckState.finalVerified) {
@@ -668,7 +673,7 @@ bool TwoPlayerCardShuffle::revealAllCards()
         return false;
     }
 
-    for (size_t i = 0; i < static_cast<size_t>(DECK_SIZE); ++i) {
+    for (size_t i = 0; i < deckState.encryptedCards.size(); ++i) {
         Card card;
         if (!cooperativeReveal(static_cast<int>(i), card)) {
             // A systemic failure (e.g. key mismatch) will not recover for

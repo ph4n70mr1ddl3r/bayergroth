@@ -261,17 +261,16 @@ bool BayerGrothShuffle::isSafePrime(const mpz_class &p, const mpz_class &q) noex
     if (q <= ONE)
         return false;
     mpz_class two_q_plus_one;
+    const ScopedSecureClear two_q_plus_one_guard(two_q_plus_one);
     mpz_mul_ui(two_q_plus_one.get_mpz_t(), q.get_mpz_t(), 2);
     mpz_add_ui(two_q_plus_one.get_mpz_t(), two_q_plus_one.get_mpz_t(), 1);
     if (p != two_q_plus_one) {
-        secureClearMpz(two_q_plus_one);
         return false;
     }
     const bool q_prime = mpz_probab_prime_p(q.get_mpz_t(), PRIME_ITERATIONS) != 0;
     // Short-circuit: a composite q already fails the safe-prime check, so skip
     // the expensive Miller-Rabin run on p in that case.
     const bool p_prime = q_prime && mpz_probab_prime_p(p.get_mpz_t(), PRIME_ITERATIONS) != 0;
-    secureClearMpz(two_q_plus_one);
     return q_prime && p_prime;
 }
 
@@ -290,33 +289,34 @@ bool BayerGrothShuffle::isValidPublicKey(const PublicKey &pk) noexcept(false)
         return false;
 
     mpz_class p_minus_one;
+    const ScopedSecureClear p_minus_one_guard(p_minus_one);
     mpz_sub_ui(p_minus_one.get_mpz_t(), pk.p.get_mpz_t(), 1);
-    mpz_class p_minus_one_div_q;
-    mpz_tdiv_q(p_minus_one_div_q.get_mpz_t(), p_minus_one.get_mpz_t(), pk.q.get_mpz_t());
-    if (mpz_cmp_ui(p_minus_one_div_q.get_mpz_t(), 2) != 0) {
-        secureClearMpz(p_minus_one);
-        secureClearMpz(p_minus_one_div_q);
-        return false;
+    {
+        mpz_class p_minus_one_div_q;
+        const ScopedSecureClear p_minus_one_div_q_guard(p_minus_one_div_q);
+        mpz_tdiv_q(p_minus_one_div_q.get_mpz_t(), p_minus_one.get_mpz_t(), pk.q.get_mpz_t());
+        if (mpz_cmp_ui(p_minus_one_div_q.get_mpz_t(), 2) != 0) {
+            return false;
+        }
     }
-    secureClearMpz(p_minus_one_div_q);
 
-    mpz_class g_q;
-    mpz_powm(g_q.get_mpz_t(), pk.g.get_mpz_t(), pk.q.get_mpz_t(), pk.p.get_mpz_t());
-    if (g_q != ONE) {
-        secureClearMpz(p_minus_one);
-        secureClearMpz(g_q);
-        return false;
+    {
+        mpz_class g_q;
+        const ScopedSecureClear g_q_guard(g_q);
+        mpz_powm(g_q.get_mpz_t(), pk.g.get_mpz_t(), pk.q.get_mpz_t(), pk.p.get_mpz_t());
+        if (g_q != ONE) {
+            return false;
+        }
     }
-    secureClearMpz(g_q);
 
-    mpz_class h_q;
-    mpz_powm(h_q.get_mpz_t(), pk.h.get_mpz_t(), pk.q.get_mpz_t(), pk.p.get_mpz_t());
-    if (h_q != ONE) {
-        secureClearMpz(p_minus_one);
-        secureClearMpz(h_q);
-        return false;
+    {
+        mpz_class h_q;
+        const ScopedSecureClear h_q_guard(h_q);
+        mpz_powm(h_q.get_mpz_t(), pk.h.get_mpz_t(), pk.q.get_mpz_t(), pk.p.get_mpz_t());
+        if (h_q != ONE) {
+            return false;
+        }
     }
-    secureClearMpz(h_q);
 
     // isSafePrime() enforces that both q and p = 2q + 1 are prime
     // (Miller-Rabin, 100 rounds).  For generated keys q already comes
@@ -326,8 +326,6 @@ bool BayerGrothShuffle::isValidPublicKey(const PublicKey &pk) noexcept(false)
     // required regardless.
     if (!isSafePrime(pk.p, pk.q))
         return false;
-
-    secureClearMpz(p_minus_one);
 
     return true;
 }
