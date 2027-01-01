@@ -64,6 +64,9 @@ struct DeckState {
     // Live deck: the output of the latest committed round, or the freshly
     // dealt deck before the first shuffle.
     std::vector<BayerGroth::Ciphertext> encryptedCards;
+    // Only the latest committed round is retained (previous rounds and their
+    // secret permutations are wiped when a new round is committed). The
+    // vector is empty before the first shuffle.
     std::vector<ShuffleRound> shuffleHistory;
     // 0 when player 1 is to shuffle, 1 when player 2 is to shuffle.
     int currentPlayerIndex = 0;

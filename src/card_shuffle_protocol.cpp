@@ -663,15 +663,13 @@ bool TwoPlayerCardShuffle::revealAllCards()
         std::cout << "ERROR: Deck is empty (no cards to reveal)" << std::endl;
         return false;
     }
+    if (!deckState.finalVerified) {
+        std::cout << "ERROR: Deck has not been finally verified!" << std::endl;
+        return false;
+    }
     std::cout << "Cards will be revealed in order (0-" << (deckState.encryptedCards.size() - 1)
               << "):" << std::endl;
     std::cout << std::string(50, '-') << std::endl;
-
-    if (!deckState.finalVerified) {
-        std::cout << "ERROR: Deck has not been finally verified!" << std::endl;
-        std::cout << std::string(50, '-') << std::endl;
-        return false;
-    }
 
     for (size_t i = 0; i < deckState.encryptedCards.size(); ++i) {
         Card card;

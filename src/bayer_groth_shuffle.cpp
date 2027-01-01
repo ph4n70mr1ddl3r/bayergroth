@@ -598,7 +598,6 @@ KeyPair BayerGrothShuffle::generateKeyPair()
             secureClearMpz(g_power);
             throw std::runtime_error("Failed to find valid generator g");
         }
-        found_generator = true;
     }
 
     keyPair.pk.g = g_candidate;

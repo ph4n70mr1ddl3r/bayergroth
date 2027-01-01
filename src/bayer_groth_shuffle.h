@@ -80,6 +80,13 @@ class BayerGrothShuffle {
     explicit BayerGrothShuffle(int securityParam = 256);
     ~BayerGrothShuffle() noexcept;
 
+    // Non-copyable and non-movable: instances own a mutable public-key
+    // validation cache and are documented as per-thread/per-owner state.
+    BayerGrothShuffle(const BayerGrothShuffle &) = delete;
+    BayerGrothShuffle &operator=(const BayerGrothShuffle &) = delete;
+    BayerGrothShuffle(BayerGrothShuffle &&) = delete;
+    BayerGrothShuffle &operator=(BayerGrothShuffle &&) = delete;
+
     [[nodiscard]] KeyPair generateKeyPair() noexcept(false);
     // Message domain is [1, p); anything else throws std::invalid_argument.
     // The key parameter only routes validation to this instance's cache:
