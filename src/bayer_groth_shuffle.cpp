@@ -126,11 +126,12 @@ static bool isSubgroupElement(const mpz_class &val, const PublicKey &pk) noexcep
 static size_t serializedMpzSize(const mpz_class &v) noexcept
 {
     // mpz_sizeinbase(0, 2) == 1, but zero's magnitude serializes to zero
-    // bytes (mpz_export writes nothing for it); special-case it like
-    // hashMpzToDigest does, or every zero component is overcounted by a byte.
-    // Zero contributes 0 bytes: its magnitude is empty, so including a sign
-    // byte would artificially inflate the transcript length for zero-valued
-    // commitment entries.
+    // bytes when exported by hashMpzToDigest (which explicitly skips zero-
+    // valued entries). Special-case it here so that every zero component
+    // contributes 0 bytes to the transcript, avoiding artificial inflation
+    // of the challenge space that would otherwise occur if a sign byte were
+    // included. This is consistent across all protocol transcript hashing
+    // and matches the known-answer test vectors.
     return v == ZERO ? 0 : (mpz_sizeinbase(v.get_mpz_t(), 2) + 7) / 8;
 }
 
