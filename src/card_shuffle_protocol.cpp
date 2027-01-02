@@ -10,6 +10,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace CardShuffle {
 
@@ -473,20 +474,20 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     std::cout << "Verifying " << player1.name << "'s shuffle..." << std::endl;
 
     if (deckState.shuffleHistory.empty()) {
-        std::cout << "ERROR: No shuffle to verify!" << std::endl;
+        std::cerr << "ERROR: No shuffle to verify!" << std::endl;
         return false;
     }
     if (deckState.encryptedCards.empty()) {
-        std::cout << "ERROR: Deck is empty (no cards to verify and shuffle)" << std::endl;
+        std::cerr << "ERROR: Deck is empty (no cards to verify and shuffle)" << std::endl;
         return false;
     }
     if (deckState.currentPlayerIndex != 1) {
-        std::cout << "ERROR: Out of order - not player 2's turn (player 1 must shuffle first)"
+        std::cerr << "ERROR: Out of order - not player 2's turn (player 1 must shuffle first)"
                   << std::endl;
         return false;
     }
     if (deckState.shuffleHistory.back().playerIndex != 0) {
-        std::cout << "ERROR: Latest round is not player 1's shuffle!" << std::endl;
+        std::cerr << "ERROR: Latest round is not player 1's shuffle!" << std::endl;
         return false;
     }
 
@@ -500,7 +501,7 @@ bool TwoPlayerCardShuffle::player2VerifyAndShuffle()
     if (!shuffler.verify(joint, inputBeforeShuffle, deckState.encryptedCards,
                          deckState.shuffleHistory.back().permutation,
                          deckState.shuffleHistory.back().proof)) {
-        std::cout << "ERROR: Verification failed!" << std::endl;
+        std::cerr << "ERROR: Verification failed!" << std::endl;
         return false;
     }
     std::cout << "Verification successful!" << std::endl;
@@ -527,7 +528,7 @@ bool TwoPlayerCardShuffle::player1Verify()
     // own shuffle must not "verify" player 1's round as player 2's.
     if (deckState.shuffleHistory.empty() || deckState.shuffleHistory.back().playerIndex != 1 ||
         deckState.currentPlayerIndex != 0) {
-        std::cout << "ERROR: No player 2 shuffle available for verification (out of order)!"
+        std::cerr << "ERROR: No player 2 shuffle available for verification (out of order)!"
                   << std::endl;
         return false;
     }
@@ -541,7 +542,7 @@ bool TwoPlayerCardShuffle::player1Verify()
     if (!shuffler.verify(joint, inputBeforeShuffle, deckState.encryptedCards,
                          deckState.shuffleHistory.back().permutation,
                          deckState.shuffleHistory.back().proof)) {
-        std::cout << "ERROR: Verification failed!" << std::endl;
+        std::cerr << "ERROR: Verification failed!" << std::endl;
         return false;
     }
     std::cout << "Verification successful!" << std::endl;
@@ -559,11 +560,11 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     // Cards may only be revealed after both shuffles have been verified
     // (player1Verify() succeeded for the current deck state).
     if (!deckState.finalVerified) {
-        std::cout << "ERROR: Deck has not been finally verified!" << std::endl;
+        std::cerr << "ERROR: Deck has not been finally verified!" << std::endl;
         return false;
     }
     if (position < 0 || static_cast<size_t>(position) >= deckState.encryptedCards.size()) {
-        std::cout << "ERROR: Invalid position!" << std::endl;
+        std::cerr << "ERROR: Invalid position!" << std::endl;
         return false;
     }
 
@@ -582,7 +583,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     const bool p1_correct = shuffler.constantTimeEquals(g_check1, player1.keyPair.pk.h);
     secureClear(g_check1);
     if (!p1_correct) {
-        std::cout << "ERROR: Player 1's secret key does not match their public key!" << std::endl;
+        std::cerr << "ERROR: Player 1's secret key does not match their public key!" << std::endl;
         return false;
     }
     mpz_class g_check2;
@@ -591,7 +592,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     const bool p2_correct = shuffler.constantTimeEquals(g_check2, player2.keyPair.pk.h);
     secureClear(g_check2);
     if (!p2_correct) {
-        std::cout << "ERROR: Player 2's secret key does not match their public key!" << std::endl;
+        std::cerr << "ERROR: Player 2's secret key does not match their public key!" << std::endl;
         return false;
     }
 
@@ -629,7 +630,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
         // Check before using m_inv: a failed inverse leaves m_inv at 0, and
         // multiplying ct.b by it would produce a bogus plaintext. The
         // guards still wipe share1/share2/combined_share/m_inv on return.
-        std::cout << "ERROR: Failed to compute modular inverse!" << std::endl;
+        std::cerr << "ERROR: Failed to compute modular inverse!" << std::endl;
         return false;
     }
     // Guarded from birth: the plaintext is sensitive, so every exit path
@@ -644,7 +645,7 @@ bool TwoPlayerCardShuffle::cooperativeReveal(int position, Card &card)
     // encryptCard() encodes cards as plaintexts in [1, DECK_SIZE]; anything
     // outside that range after decryption means the deck is not ours.
     if (plaintext < mpz_class(1) || plaintext > mpz_class(DECK_SIZE)) {
-        std::cout << "ERROR: Decrypted value out of valid card range!" << std::endl;
+        std::cerr << "ERROR: Decrypted value out of valid card range!" << std::endl;
         return false;
     }
 
@@ -660,11 +661,11 @@ bool TwoPlayerCardShuffle::revealAllCards()
 {
     std::cout << "\n=== Cooperative Reveal of All Cards ===" << std::endl;
     if (deckState.encryptedCards.empty()) {
-        std::cout << "ERROR: Deck is empty (no cards to reveal)" << std::endl;
+        std::cerr << "ERROR: Deck is empty (no cards to reveal)" << std::endl;
         return false;
     }
     if (!deckState.finalVerified) {
-        std::cout << "ERROR: Deck has not been finally verified!" << std::endl;
+        std::cerr << "ERROR: Deck has not been finally verified!" << std::endl;
         return false;
     }
     std::cout << "Cards will be revealed in order (0-" << (deckState.encryptedCards.size() - 1)
@@ -677,7 +678,7 @@ bool TwoPlayerCardShuffle::revealAllCards()
             // A systemic failure (e.g. key mismatch) will not recover for
             // later positions; stop at the first failure.
             std::cout << std::string(50, '-') << std::endl;
-            std::cout << "WARNING: Reveal stopped at position " << i << std::endl;
+            std::cerr << "WARNING: Reveal stopped at position " << i << std::endl;
             return false;
         }
     }
@@ -736,28 +737,28 @@ bool TwoPlayerCardShuffle::verifyKeyCompatibility(const BayerGroth::KeyPair &key
                       g2_in_range && h1_matches && h2_matches && joint_h_valid;
 
     if (!p_match) {
-        std::cout << "ERROR: Players have different prime modulus p" << std::endl;
+        std::cerr << "ERROR: Players have different prime modulus p" << std::endl;
     }
     if (!q_match) {
-        std::cout << "ERROR: Players have different subgroup order q" << std::endl;
+        std::cerr << "ERROR: Players have different subgroup order q" << std::endl;
     }
     if (!g_match) {
-        std::cout << "ERROR: Players have different generator g" << std::endl;
+        std::cerr << "ERROR: Players have different generator g" << std::endl;
     }
     if (!g1_order || !g2_order) {
-        std::cout << "ERROR: Generator g does not have order q" << std::endl;
+        std::cerr << "ERROR: Generator g does not have order q" << std::endl;
     }
     if (!g1_in_range || !g2_in_range) {
-        std::cout << "ERROR: Generator g is not in the valid range" << std::endl;
+        std::cerr << "ERROR: Generator g is not in the valid range" << std::endl;
     }
     if (!h1_matches) {
-        std::cout << "ERROR: Player 1's secret key does not match their public key" << std::endl;
+        std::cerr << "ERROR: Player 1's secret key does not match their public key" << std::endl;
     }
     if (!h2_matches) {
-        std::cout << "ERROR: Player 2's secret key does not match their public key" << std::endl;
+        std::cerr << "ERROR: Player 2's secret key does not match their public key" << std::endl;
     }
-    if (!joint_h_valid) {
-        std::cout << "ERROR: Joint public key h is degenerate (equals 1 or g)" << std::endl;
+    if (p_match && q_match && g_match && !joint_h_valid) {
+        std::cerr << "ERROR: Joint public key h is degenerate (equals 1 or g)" << std::endl;
     }
 
     if (compatible) {

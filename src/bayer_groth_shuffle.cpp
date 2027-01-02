@@ -469,22 +469,17 @@ KeyPair BayerGrothShuffle::generateKeyPair()
     const ScopedSecureClearBytes seed_guard(seed_bytes);
     getRandomBytesFromDevice(seed_bytes.data(), seed_bytes.size());
 
-    // Clear the seed immediately after seeding the randstate: the safe-prime
+    // Seed the randstate, then clear the seed immediately: the safe-prime
     // search below can run for a long time and should not keep seed material
-    // resident. The randstate itself only drives public prime/generator
-    // search (outputs are public); the secret key uses getSecureRandom.
-    // The seed_guard below wipes seed_bytes on every exit path (including
-    // a throw from mpz_import/gmp_randseed); the explicit secureClearBytes
-    // + clear + shrink_to_fit provides defense-in-depth, ensuring the secret
-    // is wiped before the vector's capacity is potentially reduced.
+    // resident. The randstate itself only drives the public prime/generator
+    // search (outputs are public); the secret key uses getSecureRandom().
     {
         mpz_class seed_mpz;
         const ScopedSecureClear seed_mpz_guard(seed_mpz);
         mpz_import(seed_mpz.get_mpz_t(), seed_bytes.size(), 1, 1, 0, 0, seed_bytes.data());
         gmp_randseed(randState.state, seed_mpz.get_mpz_t());
     }
-    // scope guard wipes seed_bytes on destruction; explicit clear below
-    // provides earlier wipe for defense-in-depth
+    // Explicit early wipe for defense-in-depth (seed_guard also wipes on exit).
     secureClearBytes(seed_bytes.data(), seed_bytes.size());
     seed_bytes.clear();
     seed_bytes.shrink_to_fit();
