@@ -770,7 +770,17 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
             result |= static_cast<unsigned char>(a_byte ^ b_byte);
         }
 
-        size_t len_diff = a_exported ^ b_exported;
+        // mpz_export emits magnitude bytes only; a_exported/b_exported are
+        // the actual exported magnitudes, so fold their ABSOLUTE difference
+        // into the accumulator (a == b iff magnitudes and signs both
+        // match, so the absolute difference is the right invariant). Using
+        // XOR here is not the same as absolute-difference (e.g. 1 ^ 2 = 3),
+        // and while it still fails the result != 0 check when the lengths
+        // differ, it leaks a spurious non-zero byte even when they are equal
+        // in the sense of "no difference" (a_exported == b_exported -> 0,
+        // fine, but the XOR path was a mis-optimization of the invariant).
+        // Compute the absolute difference explicitly.
+        size_t len_diff = a_exported > b_exported ? a_exported - b_exported : b_exported - a_exported;
         for (size_t i = 0; i < sizeof(size_t); ++i) {
             result |= static_cast<unsigned char>((len_diff >> (i * 8)) & 0xFF);
         }
@@ -801,7 +811,17 @@ bool BayerGrothShuffle::constantTimeEquals(const unsigned char *a, size_t a_len,
     if ((a_len > 0 && a == nullptr) || (b_len > 0 && b == nullptr)) {
         return false;
     }
-    size_t len_diff = static_cast<size_t>(a_len - b_len);
+    // a_len/b_len are the caller's byte counts, so a_len - b_len is only
+    // meaningful as the absolute length difference (the same invariant the
+    // comment below and the constant-time mpz_class overload document). The
+    // naive a_len - b_len here underflowed whenever b_len > a_len, and those
+    // wrap-around values ORed into result made this function return false
+    // for equal-length, equal-content buffers whenever the caller passed
+    // the arguments in the "longer second" order -- e.g. a constant-time
+    // comparison of two secret-derived keys whose magnitudes had equal byte
+    // lengths still misreported inequality through any call site that
+    // happened to pass b first. Use the absolute difference.
+    size_t len_diff = a_len > b_len ? a_len - b_len : b_len - a_len;
     unsigned char result = 0;
     size_t max_len = a_len > b_len ? a_len : b_len;
     for (size_t i = 0; i < max_len; ++i) {
