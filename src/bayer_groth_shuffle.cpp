@@ -211,8 +211,11 @@ void BayerGrothShuffle::hashMpzToDigest(void *ctx_void, const mpz_class &value)
     EVP_MD_CTX *ctx = static_cast<EVP_MD_CTX *>(ctx_void);
     // A bare concatenation of big-endian magnitudes is not injective:
     // [0x0102, 0x03] and [0x01, 0x0203] produce the same bytes, and
-    // mpz_export drops the sign so -5 and 5 would collide. Commit to the
-    // sign and length of every value so the transcript is unambiguous.
+    // mpz_export's sign handling can vary across GMP versions. Commit to the
+    // sign and length of every value explicitly so the transcript is
+    // unambiguous regardless of mpz_export's sign byte behavior. The sign
+    // indicator (0 = positive, 1 = negative) is emitted as 8 bytes of
+    // big-endian magnitude for platform-consistent framing (see digestSizeT).
     const bool negative = value < ZERO;
     const size_t size = serializedMpzSize(value);
 
@@ -729,6 +732,10 @@ bool BayerGrothShuffle::constantTimeEquals(const mpz_class &a, const mpz_class &
         size_t a_exported = 0, b_exported = 0;
         // Both operands use the same explicit big-endian byte order, so
         // equality does not depend on the host's native endianness.
+// The sign parameter (=1) is passed to mpz_export but its sign-byte
+// behavior is implementation-defined across GMP versions; therefore
+// the sign is also explicitly below via mpz_sgn to ensure unambiguous
+// comparison regardless of export behavior.
         mpz_export(a_padded.data(), &a_exported, 1, 1, 1, 0, a.get_mpz_t());
         mpz_export(b_padded.data(), &b_exported, 1, 1, 1, 0, b.get_mpz_t());
 
@@ -1537,11 +1544,26 @@ mpz_class BayerGrothShuffle::modMul(const mpz_class &a, const mpz_class &b,
     if (mod <= ZERO) {
         return mpz_class(0);
     }
-    // Multiply then reduce mod mod. GMP's C++ % operator maps to mpz_tdiv_r
-    // (truncating remainder), whose result keeps the dividend's sign and can
-    // be negative when a*b is negative; add mod once to normalize into
-    // [0, mod).
-    mpz_class result = a * b;
+    // Fast path: when both operands are in [0, mod), a single multiply-and-reduce
+    // suffices. This is the overwhelmingly common case in protocol code (e.g.
+    // responses, products of committed values). Out-of-range operands fall through
+    // to the general reduction below, which normalizes them first for correctness.
+    if (a >= ZERO && a < mod && b >= ZERO && b < mod) {
+        mpz_class result = a * b;
+        result %= mod;
+        if (result < 0)
+            result += mod;
+        return result;
+    }
+    // General case: reduce operands first, then multiply and reduce.
+    // This ensures correctness for arbitrarily-valued inputs.
+    mpz_class ra = a % mod;
+    if (ra < 0)
+        ra += mod;
+    mpz_class rb = b % mod;
+    if (rb < 0)
+        rb += mod;
+    mpz_class result = ra * rb;
     result %= mod;
     if (result < 0)
         result += mod;
