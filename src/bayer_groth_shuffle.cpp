@@ -473,6 +473,16 @@ size_t BayerGrothShuffle::maxShuffleSize() noexcept
     return MAX_SHUFFLE_SIZE;
 }
 
+size_t BayerGrothShuffle::minPublicKeyBits() noexcept
+{
+    return MIN_PUBLIC_KEY_BITS;
+}
+
+size_t BayerGrothShuffle::maxPublicKeyBits() noexcept
+{
+    return MAX_PUBLIC_KEY_BITS;
+}
+
 KeyPair BayerGrothShuffle::generateKeyPair()
 {
     KeyPair keyPair;

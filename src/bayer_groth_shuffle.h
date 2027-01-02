@@ -190,6 +190,16 @@ class BayerGrothShuffle {
     // pinned by test_max_shuffle_size and the accessor test).
     [[nodiscard]] static size_t maxShuffleSize() noexcept;
 
+    // Inclusive bit-length bounds on externally supplied public keys: p
+    // below minPublicKeyBits() or above maxPublicKeyBits() is rejected by
+    // isValidPublicKey (the lower bound stops toy groups with trivial
+    // discrete logarithms; the upper bound bounds validation cost on
+    // adversarial keys). Exposed so callers can pre-validate or document
+    // key sizes without hardcoding the constants — the range is part of
+    // the documented API contract (see README, Security properties).
+    [[nodiscard]] static size_t minPublicKeyBits() noexcept;
+    [[nodiscard]] static size_t maxPublicKeyBits() noexcept;
+
     // Constant-time equality, for comparisons whose outcome could leak a
     // secret (e.g. g^sk == h checks in the card protocol). Public-value
     // comparisons (proof verification) use plain == -- verifyEquations
