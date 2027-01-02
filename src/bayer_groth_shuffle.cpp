@@ -468,6 +468,11 @@ std::vector<size_t> BayerGrothShuffle::generatePermutation(size_t n,
     return perm;
 }
 
+size_t BayerGrothShuffle::maxShuffleSize() noexcept
+{
+    return MAX_SHUFFLE_SIZE;
+}
+
 KeyPair BayerGrothShuffle::generateKeyPair()
 {
     KeyPair keyPair;

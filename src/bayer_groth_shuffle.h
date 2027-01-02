@@ -183,6 +183,13 @@ class BayerGrothShuffle {
     [[nodiscard]] static std::vector<size_t> generatePermutation(
         size_t n, std::mt19937_64 &rng) noexcept(false);
 
+    // Upper bound on the number of ciphertexts shuffle() accepts (and
+    // verify() checks): shuffle() throws std::invalid_argument above this
+    // cap and verify() fails closed. Exposed so callers can pre-validate
+    // deck sizes or size buffers without hardcoding the constant (it is
+    // pinned by test_max_shuffle_size and the accessor test).
+    [[nodiscard]] static size_t maxShuffleSize() noexcept;
+
     // Constant-time equality, for comparisons whose outcome could leak a
     // secret (e.g. g^sk == h checks in the card protocol). Public-value
     // comparisons (proof verification) use plain == -- verifyEquations
