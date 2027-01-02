@@ -41,6 +41,8 @@ static constexpr int KEYGEN_PRIME_ITERATIONS = 40;
 // it previously accepted structurally valid safe-prime keys of any size --
 // down to toy groups whose discrete logarithms are trivial to solve. This
 // is a floor, not an exact size: larger generated keys remain usable.
+// Keys with g == h correspond to sk == 1, which is publicly derivable and
+// would leak secret-key parity into decryption results.
 static constexpr size_t MIN_PUBLIC_KEY_BITS = 256;
 // Upper bound for externally supplied public keys: validation costs depend on
 // the key size, and without a cap an attacker could hand verify() a
@@ -126,6 +128,9 @@ static size_t serializedMpzSize(const mpz_class &v) noexcept
     // mpz_sizeinbase(0, 2) == 1, but zero's magnitude serializes to zero
     // bytes (mpz_export writes nothing for it); special-case it like
     // hashMpzToDigest does, or every zero component is overcounted by a byte.
+    // Zero contributes 0 bytes: its magnitude is empty, so including a sign
+    // byte would artificially inflate the transcript length for zero-valued
+    // commitment entries.
     return v == ZERO ? 0 : (mpz_sizeinbase(v.get_mpz_t(), 2) + 7) / 8;
 }
 
@@ -289,6 +294,8 @@ bool BayerGrothShuffle::isValidPublicKey(const PublicKey &pk) noexcept(false)
     if (pk.h <= ONE || pk.h >= pk.p)
         return false;
     if (pk.g == pk.h)
+        // g == h means sk == 1 (since h = g^sk), which is publicly derivable
+        // and would make the joint key degenerate; reject it.
         return false;
 
     mpz_class p_minus_one;
